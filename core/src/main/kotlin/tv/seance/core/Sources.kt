@@ -1,0 +1,169 @@
+package tv.seance.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.DecodeSequenceMode
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeToSequence
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.io.InputStream
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+data class ImportedItem(
+    val type: MediaType,
+    /** Identifiant stable dans la source, pour retrouver l'élément d'un import à l'autre. */
+    val ref: String,
+    val name: String, val year: Int? = null, val providerId: Int? = null,
+    /** Date d'ajout annoncée par le fournisseur, en millisecondes. */
+    val added: Long? = null
+)
+
+private val VIDEO_FILE = Regex("(?i)\\.(?:mp4|mkv|avi|mov|m4v|wmv|mpe?g|flv|webm)(?:$|\\?)")
+private val HAS_SCHEME = Regex("(?i)^[a-z]+://.*")
+private val EXTINF = Regex("(?i)^#EXTINF:\\s*-?[\\d.]*(?:\\s+[\\w\\-]+=\"[^\"]*\")*\\s*,?")
+private val TVG_NAME = Regex("(?i)tvg-name=\"([^\"]*)\"")
+private val YEAR_START = Regex("^(?:19|20)\\d{2}")
+
+fun httpUrl(value: String): HttpUrl {
+    val text = value.trim()
+    return (if (HAS_SCHEME.matches(text)) text else "http://$text").toHttpUrlOrNull() ?: throw SeanceError(Failure.SOURCE_INVALID)
+}
+
+fun parseExtinf(line: String): String =
+    line.substring(EXTINF.find(line)?.value?.length ?: 0).trim().ifEmpty { TVG_NAME.find(line)?.groupValues?.get(1)?.trim() ?: "" }
+
+/** null : une chaîne en direct. */
+fun classify(name: String, url: String): MediaType? = when {
+    url.contains("/series/", ignoreCase = true) -> MediaType.TV
+    VIDEO_FILE.containsMatchIn(url) || url.contains("/movie/", ignoreCase = true) -> if (isEpisode(name)) MediaType.TV else MediaType.MOVIE
+    else -> null
+}
+
+/** Couples nom et adresse, dans l'ordre du fichier. */
+fun m3uEntries(lines: Sequence<String>): Sequence<Pair<String, String>> = sequence {
+    var name = ""
+    var first = true
+    for (raw in lines) {
+        val line = raw.removePrefix("\uFEFF").trim()
+        if (line.isEmpty()) continue
+        if (first && !line.startsWith("#EXT", ignoreCase = true)) throw SeanceError(Failure.SOURCE_INVALID)
+        first = false
+        if (line.startsWith("#EXTINF:", ignoreCase = true)) name = parseExtinf(line)
+        else if (!line.startsWith("#") && name.isNotEmpty()) {
+            yield(name to line)
+            name = ""
+        }
+    }
+}
+
+fun parseM3u(lines: Sequence<String>, onCount: (Int) -> Unit = {}): List<ImportedItem> {
+    val items = LinkedHashMap<String, ImportedItem>()
+    for ((name, url) in m3uEntries(lines)) {
+        val type = classify(name, url) ?: continue
+        // Les épisodes d'une même série ne forment qu'une entrée.
+        val label = if (type == MediaType.TV) seriesName(name) else name
+        if (items.putIfAbsent("$type:$label", ImportedItem(type, label, label)) == null && items.size % 500 == 0) onCount(items.size)
+    }
+    return items.values.toList()
+}
+
+fun positive(value: Double?): Int? = value?.takeIf { it > 0 && it % 1.0 == 0.0 && it < Int.MAX_VALUE }?.toInt()
+
+/** Accès à la source de l'utilisateur. Les erreurs ne citent jamais l'adresse : elle contient souvent les identifiants. */
+class SourceClient(base: OkHttpClient = OkHttpClient()) {
+    private val http = base.newBuilder().cache(null).readTimeout(120, TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS).build()
+
+    private suspend fun <T> read(url: HttpUrl, action: (InputStream) -> T): T = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+                if (response.code == 401 || response.code == 403) throw SeanceError(Failure.SOURCE_AUTH)
+                if (!response.isSuccessful) throw SeanceError(Failure.SOURCE_UNREACHABLE)
+                action(response.body!!.byteStream())
+            }
+        } catch (error: IOException) {
+            throw SeanceError(Failure.SOURCE_UNREACHABLE)
+        }
+    }
+
+    suspend fun <T> m3u(input: SourceInput.M3u, action: (Sequence<String>) -> T): T =
+        read(httpUrl(input.url)) { stream -> stream.bufferedReader().useLines(action) }
+
+    private fun root(input: SourceInput.Xtream): String {
+        val url = httpUrl(input.server)
+        return url.toString().substringBefore('?').removeSuffix("player_api.php").removeSuffix("get.php").trimEnd('/')
+    }
+
+    private fun api(input: SourceInput.Xtream, vararg params: Pair<String, String>): HttpUrl =
+        httpUrl("${root(input)}/player_api.php").newBuilder()
+            .addQueryParameter("username", input.username).addQueryParameter("password", input.password)
+            .apply { for ((name, value) in params) addQueryParameter(name, value) }.build()
+
+    suspend fun call(input: SourceInput.Xtream, vararg params: Pair<String, String>): JsonObject? = read(api(input, *params)) { stream ->
+        runCatching { json.parseToJsonElement(stream.bufferedReader().readText()) }.getOrElse { throw SeanceError(Failure.SOURCE_INVALID) }.obj
+    }
+
+    /** Un catalogue pèse plusieurs dizaines de Mo : on le lit élément par élément. */
+    @OptIn(ExperimentalSerializationApi::class)
+    private suspend fun each(input: SourceInput.Xtream, action: String, use: (JsonObject) -> Unit) = read(api(input, "action" to action)) { stream ->
+        try {
+            for (row in json.decodeToSequence<JsonObject>(stream.buffered(1 shl 16), DecodeSequenceMode.ARRAY_WRAPPED)) use(row)
+        } catch (_: IllegalArgumentException) {
+            // Pas une liste : certains serveurs répondent autre chose quand la rubrique est vide.
+        }
+    }
+
+    fun file(input: SourceInput.Xtream, kind: String, id: String, extension: String): String {
+        val encode = { text: String -> URLEncoder.encode(text, "UTF-8").replace("+", "%20") }
+        return "${root(input)}/$kind/${encode(input.username)}/${encode(input.password)}/${encode(id)}.$extension"
+    }
+
+    /** Vérifie les identifiants sans rien importer. */
+    suspend fun check(input: SourceInput) {
+        when (input) {
+            is SourceInput.Xtream -> {
+                val user = call(input).child("user_info") ?: throw SeanceError(Failure.SOURCE_INVALID)
+                if (user.int("auth") != 1) throw SeanceError(Failure.SOURCE_AUTH)
+            }
+            is SourceInput.M3u -> m3u(input) { lines -> m3uEntries(lines).firstOrNull() } ?: throw SeanceError(Failure.SOURCE_EMPTY)
+        }
+    }
+
+    suspend fun import(input: SourceInput, onCount: (Int) -> Unit): List<ImportedItem> {
+        val items = when (input) {
+            is SourceInput.M3u -> m3u(input) { parseM3u(it, onCount) }
+            is SourceInput.Xtream -> {
+                check(input)
+                ArrayList<ImportedItem>().also { found ->
+                    val collect = { type: MediaType, idField: String ->
+                        { row: JsonObject ->
+                            val name = (row.filled("name") ?: row.filled("title"))?.trim()
+                            val id = row.filled(idField)
+                            if (name != null && id != null) {
+                                val year = sequenceOf("year", "release_date", "releaseDate", "releasedate")
+                                    .firstNotNullOfOrNull { key -> row.text(key)?.let { YEAR_START.find(it)?.value?.toInt() } }
+                                val added = positive(row.number("added") ?: row.number("last_modified"))
+                                found += ImportedItem(type, id, name, year, positive(row.number("tmdb") ?: row.number("tmdb_id")), added?.let { it * 1000L })
+                                if (found.size % 250 == 0) onCount(found.size)
+                            }
+                        }
+                    }
+                    each(input, "get_vod_streams", collect(MediaType.MOVIE, "stream_id"))
+                    each(input, "get_series", collect(MediaType.TV, "series_id"))
+                }
+            }
+        }
+        if (items.isEmpty()) throw SeanceError(Failure.SOURCE_EMPTY)
+        return items
+    }
+
+    companion object {
+        /** Certains fournisseurs refusent les lecteurs qu'ils ne connaissent pas. */
+        const val USER_AGENT = "VLC/3.0.21 LibVLC/3.0.21"
+    }
+}

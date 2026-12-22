@@ -1,0 +1,472 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package tv.seance.ui
+
+import android.app.Activity
+import android.view.KeyEvent
+import android.view.SurfaceView
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import tv.seance.Layer
+import tv.seance.SeanceApp
+import tv.seance.core.MediaType
+import tv.seance.core.PlayInfo
+import tv.seance.core.PlayTarget
+import tv.seance.core.SeanceError
+import tv.seance.core.SourceClient
+import tv.seance.message
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+private const val HIDE_AFTER = 4500L
+private const val SAVE_EVERY = 10_000L
+/** Le temps que le fournisseur oublie la connexion précédente. */
+private const val RETRY_DELAY = 2500L
+private const val WATCHED = 0.93
+
+private fun build(app: SeanceApp, context: android.content.Context, original: Boolean): ExoPlayer {
+    val http = app.http.newBuilder().cache(null).readTimeout(20, TimeUnit.SECONDS).build()
+    val source = OkHttpDataSource.Factory(http).setUserAgent(SourceClient.USER_AGENT)
+    // Le décodeur de la télé d'abord ; ffmpeg prend le relais pour les sons qu'elle ne connaît pas (AC3, DTS…).
+    val renderers = DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
+    // Une clé HDMI a peu de mémoire : on borne l'avance en octets, un film 4K la saturerait.
+    val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1500, 4000).setTargetBufferBytes(80 shl 20).setPrioritizeTimeOverSizeThresholds(false).build()
+    return ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(source)).setLoadControl(load)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setHandleAudioBecomingNoisy(true).build().apply {
+            trackSelectionParameters = trackSelectionParameters.buildUpon().run {
+                if (original) {
+                    setPreferredAudioLanguages("en", "ja", "ko", "es", "it", "de")
+                    setPreferredTextLanguages("fr")
+                } else {
+                    setPreferredAudioLanguages("fr")
+                    // Sous-titres seulement si l'on choisit d'en mettre, ou s'ils sont forcés (passages en langue étrangère).
+                    setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                }
+                build()
+            }
+        }
+}
+
+private fun language(code: String?): String = when (val name = code?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.FRENCH) }) {
+    null, "", "und", "indéterminée" -> "Langue inconnue"
+    else -> name.replaceFirstChar { it.uppercase() }
+}
+
+private class Track(val label: String, val detail: String, val chosen: Boolean, val override: TrackSelectionOverride)
+
+private fun choices(tracks: Tracks, type: Int): List<Track> = tracks.groups.filter { it.type == type }.flatMap { group ->
+    (0 until group.length).filter { group.isTrackSupported(it, true) }.map { i ->
+        val format = group.getTrackFormat(i)
+        val detail = listOfNotNull(
+            format.label?.takeIf { it.isNotBlank() },
+            if (type != C.TRACK_TYPE_AUDIO) null else when (format.channelCount) { 1 -> "Mono"; 2 -> "Stéréo"; 6 -> "5.1"; 8 -> "7.1"; else -> null },
+            if (format.selectionFlags and C.SELECTION_FLAG_FORCED != 0) "forcés" else null
+        ).joinToString(" · ")
+        Track(language(format.language), detail, group.isTrackSelected(i), TrackSelectionOverride(group.mediaTrackGroup, i))
+    }
+}
+
+@Composable
+fun PlayerScreen(layer: Layer.Play) {
+    val app = LocalApp.current
+    val state = app.state
+    val context = LocalContext.current
+    val memory = LocalMemory.current
+    val player = remember { build(app, context, app.settings.original) }
+    var target by remember { mutableStateOf(layer.target) }
+    var version by remember { mutableStateOf(layer.version) }
+    var info by remember { mutableStateOf<PlayInfo?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var rendered by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    var ended by remember { mutableStateOf(false) }
+    var position by remember { mutableLongStateOf(0) }
+    var duration by remember { mutableLongStateOf(0) }
+    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var ratio by remember { mutableStateOf(16 / 9f) }
+    var cues by remember { mutableStateOf<CueGroup>(CueGroup.EMPTY_TIME_ZERO) }
+    // Barre visible jusqu'à cet instant ; le volet des langues la retient.
+    var shown by remember { mutableStateOf(false) }
+    var touched by remember { mutableLongStateOf(0) }
+    var panel by remember { mutableStateOf(false) }
+    /** Avance en cours de réglage : on ne saute qu'une fois le doigt levé, pour ne pas relancer le flux à chaque appui. */
+    var seeking by remember { mutableStateOf<Long?>(null) }
+    val surface = remember { FocusRequester() }
+    val bar = remember { FocusRequester() }
+    val nextButton = remember { Memory() }
+
+    fun save() {
+        val current = info ?: return
+        val at = player.currentPosition / 1000.0
+        val total = player.duration.takeIf { it != C.TIME_UNSET }?.div(1000.0) ?: return
+        app.scope.launch0 { app.library.shelf.read { saveProgress(current.target, current.version, at, total) } }
+    }
+    fun wake() {
+        shown = true
+        touched = System.currentTimeMillis()
+    }
+    fun go(next: PlayTarget) {
+        save()
+        player.stop()
+        info = null
+        rendered = false
+        ended = false
+        shown = false
+        target = next
+    }
+
+    DisposableEffect(Unit) {
+        val window = (context as Activity).window
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        app.library.playing.value = true
+        val session = MediaSession.Builder(context, player).build()
+        var retries = 0
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                if (isPlaying) retries = 0
+            }
+            override fun onRenderedFirstFrame() { rendered = true }
+            override fun onTracksChanged(all: Tracks) { tracks = all }
+            override fun onCues(group: CueGroup) { cues = group }
+            override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
+            override fun onPlaybackStateChanged(now: Int) {
+                if (now == Player.STATE_ENDED) {
+                    save()
+                    ended = true
+                }
+            }
+            override fun onPlayerError(failure: PlaybackException) {
+                val at = player.currentPosition
+                // Coupure ou connexion précédente encore ouverte : on réessaie au même endroit avant de déranger.
+                if (retries++ < 2 && failure.errorCode in 2000..2999) {
+                    app.scope.launch0 {
+                        delay(RETRY_DELAY)
+                        if (player.playerError != null) {
+                            player.seekTo(at)
+                            player.prepare()
+                        }
+                    }
+                } else {
+                    save()
+                    error = explain(failure)
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            save()
+            player.removeListener(listener)
+            session.release()
+            player.release()
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            app.library.playing.value = false
+            state.touch()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        player.pause()
+        save()
+    }
+
+    LaunchedEffect(target, attempt) {
+        error = null
+        try {
+            val found = app.library.play(target, version, app.settings.original)
+            info = found
+            version = found.version
+            val item = MediaItem.Builder().setUri(found.url).setMediaMetadata(MediaMetadata.Builder().setTitle(found.title).setSubtitle(found.label).build()).build()
+            player.setMediaItem(item, (found.start * 1000).toLong())
+            player.playWhenReady = true
+            player.prepare()
+        } catch (failure: SeanceError) {
+            error = message(failure.failure)
+        }
+    }
+    LaunchedEffect(Unit) {
+        var saved = System.currentTimeMillis()
+        while (isActive) {
+            position = player.currentPosition
+            duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
+            if (player.isPlaying && System.currentTimeMillis() - saved > SAVE_EVERY) {
+                saved = System.currentTimeMillis()
+                save()
+            }
+            delay(250)
+        }
+    }
+    LaunchedEffect(shown, touched, panel, playing) {
+        // En pause, la barre reste : on sait où l'on en est.
+        if (shown && !panel && playing) {
+            delay(HIDE_AFTER)
+            shown = false
+        }
+    }
+    LaunchedEffect(seeking) {
+        val to = seeking ?: return@LaunchedEffect
+        delay(550)
+        player.seekTo(to)
+        position = to
+        seeking = null
+    }
+    // Barre fermée, les touches vont à l'image ; ouverte, à la barre.
+    LaunchedEffect(shown, rendered, error, ended) { if (error == null && !ended) runCatching { (if (shown) bar else surface).requestFocus() } }
+
+    fun seek(direction: Int, repeats: Int) {
+        if (duration <= 0) return
+        // Touche tenue : de plus en plus vite, un film de deux heures se parcourt en quelques secondes.
+        val step = if (repeats < 6) 10_000L else if (repeats < 16) 30_000L else 90_000L
+        seeking = ((seeking ?: position) + direction * step).coerceIn(0, duration - 1000)
+        wake()
+    }
+    fun toggle() {
+        if (player.isPlaying) player.pause() else player.play()
+        wake()
+    }
+
+    BackHandler(shown && !panel && error == null && !ended && playing) { shown = false }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { event ->
+            val native = event.nativeKeyEvent
+            if (error != null || ended || info == null) return@onPreviewKeyEvent false
+            val down = native.action == KeyEvent.ACTION_DOWN
+            if (down) touched = System.currentTimeMillis()
+            when (native.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_SPACE -> { if (down && native.repeatCount == 0) toggle(); true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) seek(1, native.repeatCount + 6); true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) seek(-1, native.repeatCount + 6); true }
+                KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down) info?.next?.let { go(target.copy(season = it.season, episode = it.episode)) }; true }
+                KeyEvent.KEYCODE_MEDIA_STOP -> { if (down) state.pop(); true }
+                KeyEvent.KEYCODE_CAPTIONS -> { if (down) panel = true; true }
+                else -> false
+            }
+        }
+    ) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            AndroidView({ SurfaceView(it).also(player::setVideoSurfaceView) }, Modifier.aspectRatio(ratio, ratio < 16 / 9f))
+        }
+        AndroidView({
+            SubtitleView(it).apply {
+                setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
+                setApplyEmbeddedStyles(true)
+            }
+        }, Modifier.fillMaxSize().padding(bottom = if (shown) 160.dp else 0.dp)) { it.setCues(cues.cues) }
+        if (!rendered && error == null) {
+            // Ce qui se prépare s'affiche tout de suite, avec l'amorce du logo.
+            Box(Modifier.fillMaxSize().background(Night), Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Hall(130.dp, scene = Scenes.leader)
+                    T(info?.title ?: "", Type.title, Modifier.padding(top = 18.dp), lines = 1)
+                    T(info?.label ?: "", color = Muted, lines = 1)
+                }
+            }
+        }
+        // Barre fermée : gauche et droite avancent, OK met en pause, haut et bas ouvrent la barre.
+        if (error == null && !ended) Box(
+            Modifier.fillMaxSize().focusRequester(surface).onPreviewKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                if (native.action != KeyEvent.ACTION_DOWN || info == null) return@onPreviewKeyEvent false
+                when (native.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (native.repeatCount == 0) toggle(); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { seek(-1, native.repeatCount); true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { seek(1, native.repeatCount); true }
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { wake(); true }
+                    else -> false
+                }
+            }.focusableQuiet()
+        )
+        val current = info
+        AnimatedVisibility(shown && rendered && error == null && !ended, Modifier.align(Alignment.BottomCenter), fadeIn(), fadeOut()) {
+            if (current != null) Controls(
+                current, seeking ?: position, duration, player.bufferedPosition, playing, bar,
+                onSeek = ::seek, onToggle = ::toggle, onTracks = { panel = true },
+                onRestart = { player.seekTo(0); player.play(); wake() },
+                onNext = current.next?.let { next -> { go(target.copy(season = next.season, episode = next.episode)) } }
+            )
+        }
+        if (panel) {
+            CompositionLocalProvider(LocalMemory provides remember { Memory() }) {
+                TrackPanel(tracks, player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT), { override ->
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(override.type, false).setOverrideForType(override).apply {
+                        // L'épisode suivant garde cette langue.
+                        val chosen = override.mediaTrackGroup.getFormat(override.trackIndices.first()).language
+                        if (chosen != null) if (override.type == C.TRACK_TYPE_AUDIO) setPreferredAudioLanguage(chosen) else setPreferredTextLanguage(chosen)
+                    }.build()
+                }, { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }) {
+                    panel = false
+                    wake()
+                    runCatching { bar.requestFocus() }
+                }
+            }
+        }
+        if (ended && error == null) CompositionLocalProvider(LocalMemory provides nextButton) {
+            val next = current?.next
+            if (next != null) NextEpisode(next, { go(target.copy(season = next.season, episode = next.episode)) }) { state.pop() }
+            else LaunchedEffect(Unit) { state.pop() }
+        }
+        error?.let { text ->
+            memory.waiting = true
+            Box(Modifier.fillMaxSize().background(Night)) { Message(Scenes.broken, "La séance est interrompue", text, "Réessayer") { attempt++ } }
+        }
+    }
+}
+
+private fun explain(error: PlaybackException): String {
+    val http = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+    return when {
+        http == 401 || http == 403 || http == 429 || http == 458 -> "Le fournisseur refuse la lecture. Votre abonnement est peut-être déjà utilisé sur un autre appareil."
+        http == 404 -> "Cette vidéo n’est plus proposée par le fournisseur. Essayez une autre version depuis la fiche."
+        error.errorCode in 2000..2999 -> "Le fournisseur ne répond plus. La lecture reprendra au même endroit."
+        error.errorCode in 3000..4999 -> "Votre télé ne sait pas lire ce format. Essayez une autre version depuis la fiche."
+        else -> "Une erreur est survenue. Réessayez."
+    }
+}
+
+@Composable
+private fun Controls(
+    info: PlayInfo, position: Long, duration: Long, buffered: Long, playing: Boolean, bar: FocusRequester,
+    onSeek: (Int, Int) -> Unit, onToggle: () -> Unit, onTracks: () -> Unit, onRestart: () -> Unit, onNext: (() -> Unit)?
+) = Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.copy(alpha = 0.92f)))).padding(Edge, 70.dp, Edge, EdgeY)) {
+    T(info.title, Type.title, lines = 1)
+    if (info.label.isNotEmpty()) T(info.label, color = Muted, lines = 1)
+    var focused by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    val share = if (duration > 0) position.toFloat() / duration else 0f
+    Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Glyph(if (playing) Icon.PAUSE else Icon.PLAY, 22.dp)
+        T(formatClock(position), Type.strong)
+        Box(
+            Modifier.weight(1f).height(28.dp).focusProperties { down = first }.focusRequester(bar).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                if (native.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                when (native.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (native.repeatCount == 0) onToggle(); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { onSeek(-1, native.repeatCount); true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { onSeek(1, native.repeatCount); true }
+                    else -> false
+                }
+            }.focusableQuiet(),
+            Alignment.CenterStart
+        ) {
+            val height = if (focused) 8.dp else 5.dp
+            Box(Modifier.fillMaxWidth().height(height).background(Ink.copy(alpha = 0.22f), CircleShape))
+            if (duration > 0) Box(Modifier.fillMaxWidth((buffered.toFloat() / duration).coerceIn(0f, 1f)).height(height).background(Ink.copy(alpha = 0.22f), CircleShape))
+            Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(height).background(Lamp, CircleShape))
+            if (focused) Box(Modifier.fillMaxWidth(share.coerceIn(0.01f, 1f)).height(20.dp), Alignment.CenterEnd) { Box(Modifier.size(20.dp).background(Ink, CircleShape)) }
+        }
+        T("-" + formatClock(duration - position), Type.strong, color = Muted)
+    }
+    Row(Modifier.padding(top = 12.dp).focusGroup(), Arrangement.spacedBy(12.dp)) {
+        Button("Langues et sous-titres", onTracks, Modifier.focusRequester(first), icon = Icon.SPEECH)
+        Button("Depuis le début", onRestart, icon = Icon.RESTART)
+        if (onNext != null) Button("Épisode suivant", onNext, icon = Icon.NEXT, primary = share > WATCHED)
+    }
+}
+
+@Composable
+private fun TrackPanel(tracks: Tracks, silent: Boolean, onChoose: (TrackSelectionOverride) -> Unit, onSilent: () -> Unit, onClose: () -> Unit) = SidePanel("Langues et sous-titres", onClose) {
+    val audio = choices(tracks, C.TRACK_TYPE_AUDIO)
+    val text = choices(tracks, C.TRACK_TYPE_TEXT)
+    LazyColumn(Modifier.fillMaxHeight(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        item { T("Son", Type.heading, Modifier.padding(bottom = 4.dp)) }
+        if (audio.isEmpty()) item { T("Aucune piste lisible sur cette télé", Type.small, color = Muted) }
+        audio.forEachIndexed { i, c -> item { Choice(c.label, { onChoose(c.override) }, c.detail.ifEmpty { null }, c.chosen, initial = i == 0) } }
+        item { T("Sous-titres", Type.heading, Modifier.padding(top = 18.dp, bottom = 4.dp)) }
+        item { Choice("Aucun", onSilent, chosen = silent || text.none { it.chosen }, initial = audio.isEmpty()) }
+        text.forEach { c -> item { Choice(c.label, { onChoose(c.override) }, c.detail.ifEmpty { null }, c.chosen && !silent) } }
+    }
+}
+
+/** Compte à rebours avant l'épisode suivant : OK le lance, Retour l'arrête. */
+@Composable
+private fun NextEpisode(next: tv.seance.core.Episode, onNext: () -> Unit, onStop: () -> Unit) {
+    var left by remember { mutableIntStateOf(COUNTDOWN) }
+    LaunchedEffect(Unit) {
+        while (left > 0) {
+            delay(1000)
+            left--
+        }
+        onNext()
+    }
+    Box(Modifier.fillMaxSize().background(Night)) {
+        Picture(next.still?.replace("/w300/", "/w1280/"), Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night, 1f to Night.copy(alpha = 0.35f))))
+        Row(Modifier.align(Alignment.CenterStart).padding(start = Edge), Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
+            Hall(180.dp, scene = Scenes.emptying)
+            Column {
+                T("Dans $left s, ${next.code}", Type.strong, color = Lamp)
+                T(next.title, Type.hero, lines = 2)
+                Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(12.dp)) {
+                    Button("Lancer maintenant", onNext, icon = Icon.PLAY, primary = true, initial = true)
+                    Button("Arrêter ici", onStop)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+<resources>
+    <color name="night">#0C1518</color>
+    <style name="Seance" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:windowSplashScreenBackground" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31">@color/night</item>
+        <item name="android:windowSplashScreenAnimatedIcon" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31">@android:color/transparent</item>
+        <item name="android:statusBarColor">@color/night</item>
+        <item name="android:navigationBarColor">@color/night</item>
+    </style>
+</resources>

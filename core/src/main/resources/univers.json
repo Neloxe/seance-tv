@@ -1,0 +1,3717 @@
+{
+ "franchises": [
+  {
+   "id": "star-wars",
+   "name": "Star Wars",
+   "look": {
+    "color": "#1b2442",
+    "accent": "#ffe14d",
+    "theme": null,
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/i5rgisc3ZfygkrJaFXmv7ABLY10.png"
+    }
+   },
+   "collections": [
+    10,
+    133830
+   ],
+   "movies": [
+    330459,
+    348350,
+    12180,
+    1228710,
+    1884
+   ],
+   "tv": [
+    82856,
+    83867,
+    92830,
+    115036,
+    114461,
+    114479,
+    202879,
+    4194,
+    60554,
+    105971,
+    79093,
+    114478,
+    203085,
+    202998,
+    3122,
+    289219
+   ]
+  },
+  {
+   "id": "marvel",
+   "name": "Marvel",
+   "look": {
+    "color": "#6e1018",
+    "accent": "#ff6a5c",
+    "theme": null,
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/837VMM4wOkODc1idNxGT0KQJlej.png"
+    }
+   },
+   "collections": [
+    131292,
+    131296,
+    131295,
+    86311,
+    284433,
+    422834,
+    618529,
+    531241,
+    529892,
+    623911
+   ],
+   "movies": [
+    1724,
+    497698,
+    566525,
+    524434,
+    986056,
+    617126,
+    533535,
+    894205,
+    774752
+   ],
+   "tv": [
+    85271,
+    88396,
+    84958,
+    91363,
+    88329,
+    92749,
+    92782,
+    92783,
+    114472,
+    122226,
+    138501,
+    202555,
+    114471,
+    198178,
+    61889,
+    38472,
+    62126,
+    62127,
+    62285,
+    67178,
+    1403,
+    61550,
+    241388,
+    138505
+   ]
+  },
+  {
+   "id": "dc",
+   "name": "DC",
+   "look": {
+    "color": "#123f7a",
+    "accent": "#8fc0ff",
+    "theme": null,
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/2Tc1P3Ac8M479naPp1kYT3izLS5.png"
+    }
+   },
+   "collections": [
+    120794,
+    263,
+    948485,
+    209131,
+    531242,
+    468552,
+    573693,
+    724848,
+    987044,
+    1540907,
+    8537
+   ],
+   "movies": [
+    141052,
+    791373,
+    495764,
+    436270,
+    298618,
+    565770,
+    1081003,
+    314,
+    44912,
+    1400940
+   ],
+   "tv": [
+    110492,
+    219543,
+    194764,
+    1412,
+    60735,
+    62688,
+    62643,
+    60708,
+    75450,
+    79501,
+    4604,
+    95057,
+    95350,
+    89247,
+    71663
+   ]
+  },
+  {
+   "id": "harry-potter",
+   "name": "Harry Potter",
+   "look": {
+    "color": "#4a1520",
+    "accent": "#e6b85c",
+    "theme": null,
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/nEcKSsdW2QcbXemsbfL9SVZABKm.png"
+    }
+   },
+   "collections": [
+    1241,
+    435259
+   ],
+   "movies": [
+    899082
+   ],
+   "tv": [
+    224377
+   ]
+  },
+  {
+   "id": "middle-earth",
+   "name": "Le Seigneur des anneaux",
+   "look": {
+    "color": "#33401f",
+    "accent": "#e2c06a",
+    "theme": "Mondes fantastiques",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/id1Lpq4uHBWFLujbOMZ57vID25j.png",
+     "keep": 0.78
+    }
+   },
+   "collections": [
+    119,
+    121938
+   ],
+   "movies": [
+    839033,
+    123
+   ],
+   "tv": [
+    84773
+   ]
+  },
+  {
+   "id": "indiana-jones",
+   "name": "Indiana Jones",
+   "look": {
+    "color": "#5a3210",
+    "accent": "#ffc24a",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/deZjHbQhAtiwG7egxESVim6kYfD.png",
+     "clip": "polygon(0 0, 100% 0, 100% 74%, 46.5% 74%, 46.5% 100%, 0 100%)"
+    }
+   },
+   "collections": [
+    84
+   ],
+   "tv": [
+    661
+   ]
+  },
+  {
+   "id": "dune",
+   "name": "Dune",
+   "look": {
+    "color": "#6b4422",
+    "accent": "#ffc58a",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/cMRrl42vQlIG0iRmuOeZRQIC76B.png"
+    }
+   },
+   "collections": [
+    726871
+   ],
+   "movies": [
+    841
+   ],
+   "tv": [
+    90228,
+    19566,
+    9156
+   ]
+  },
+  {
+   "id": "james-bond",
+   "name": "James Bond",
+   "look": {
+    "color": "#2a2c30",
+    "accent": "#e3c25c",
+    "theme": null,
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/idqA85B2iQ1fyzjEUvaFn8KwgC6.png",
+     "keep": 0.53
+    }
+   },
+   "collections": [
+    645
+   ],
+   "movies": [
+    12208
+   ]
+  },
+  {
+   "id": "jurassic",
+   "name": "Jurassic Park",
+   "look": {
+    "color": "#23381f",
+    "accent": "#ffb04d",
+    "theme": "Mondes fantastiques",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/qj5yhy3BNxBk9oe97FDRkDjw5H1.png"
+    }
+   },
+   "collections": [
+    328
+   ],
+   "tv": [
+    93741,
+    237512
+   ]
+  },
+  {
+   "id": "spider-man",
+   "name": "Spider-Man",
+   "look": {
+    "color": "#7a1522",
+    "accent": "#ff9a94",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/9H5oeZCO3wpm78k8JnThlPcCny9.png"
+    }
+   },
+   "collections": [
+    556,
+    125574,
+    531241,
+    573436,
+    558216
+   ],
+   "movies": [
+    526896,
+    634492,
+    539972
+   ],
+   "tv": [
+    220102
+   ]
+  },
+  {
+   "id": "x-men",
+   "name": "X-Men",
+   "look": {
+    "color": "#27406b",
+    "accent": "#ffd75e",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/qkDbPsV76eU9ldQsHhjmEzjeeox.png"
+    }
+   },
+   "collections": [
+    748,
+    453993,
+    448150
+   ],
+   "movies": [
+    340102
+   ],
+   "tv": [
+    4574,
+    138502,
+    67195,
+    69629
+   ]
+  },
+  {
+   "id": "alien-predator",
+   "name": "Alien et Predator",
+   "look": {
+    "color": "#12302a",
+    "accent": "#9be8b0",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/8yZaGV8MjovoOtPeQgnMFXX6GcV.png"
+    }
+   },
+   "collections": [
+    8091,
+    135416,
+    1434946,
+    399,
+    115762
+   ],
+   "movies": [
+    1376434
+   ],
+   "tv": [
+    157239
+   ]
+  },
+  {
+   "id": "star-trek",
+   "name": "Star Trek",
+   "look": {
+    "color": "#1b2f55",
+    "accent": "#9cc4ff",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/is6Kr3a9UQQ9XoH2K95vbS8h2tG.png",
+     "keep": 0.7
+    }
+   },
+   "collections": [
+    151,
+    115570,
+    115575
+   ],
+   "movies": [
+    1114894
+   ],
+   "tv": [
+    253,
+    1992,
+    655,
+    580,
+    1855,
+    314,
+    67198,
+    85949,
+    85948,
+    106393,
+    103516,
+    223530
+   ]
+  },
+  {
+   "id": "planet-of-the-apes",
+   "name": "La Planète des singes",
+   "look": {
+    "color": "#3f3622",
+    "accent": "#e8c88a",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/2wEzznc1kXIleTkhDHso6cYL662.png"
+    }
+   },
+   "collections": [
+    1709,
+    173710
+   ],
+   "movies": [
+    869
+   ],
+   "tv": [
+    19
+   ]
+  },
+  {
+   "id": "terminator",
+   "name": "Terminator",
+   "look": {
+    "color": "#4a1414",
+    "accent": "#ff9b85",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/v6upMZ5WreKh6asWk5uSQyNLc0o.png"
+    }
+   },
+   "collections": [
+    528
+   ],
+   "tv": [
+    433,
+    239287
+   ]
+  },
+  {
+   "id": "matrix",
+   "name": "Matrix",
+   "look": {
+    "color": "#0d3320",
+    "accent": "#7dffa0",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/dLYBn0ZihE27veDspaz6VjhngoC.png"
+    }
+   },
+   "collections": [
+    2344
+   ],
+   "movies": [
+    55931
+   ]
+  },
+  {
+   "id": "conjuring",
+   "name": "Conjuring",
+   "look": {
+    "color": "#33262a",
+    "accent": "#e0b7a8",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/5qjvxFhRZtvm4mcV90X9QNYLZVj.png"
+    }
+   },
+   "collections": [
+    313086,
+    402074,
+    968052,
+    1533646
+   ]
+  },
+  {
+   "id": "monsterverse",
+   "name": "Godzilla et Kong",
+   "look": {
+    "color": "#143a4a",
+    "accent": "#8fdcff",
+    "theme": "Mondes fantastiques",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/wBe46f2hoJjTRcBvGxmkRwnvD9p.png"
+    }
+   },
+   "collections": [
+    535313,
+    1539140
+   ],
+   "movies": [
+    293167
+   ],
+   "tv": [
+    202411
+   ]
+  },
+  {
+   "id": "fast-furious",
+   "name": "Fast and Furious",
+   "look": {
+    "color": "#4a2412",
+    "accent": "#ffb27a",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/7yHPRHW2VSYboYUGsAxymCkb8Zg.png"
+    }
+   },
+   "collections": [
+    9485
+   ],
+   "tv": [
+    95594
+   ]
+  },
+  {
+   "id": "hunger-games",
+   "name": "Hunger Games",
+   "look": {
+    "color": "#4a3110",
+    "accent": "#ffc266",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/jgEGp0adB6fGfILwoPB9lAyc38x.png"
+    }
+   },
+   "collections": [
+    131635,
+    1701563
+   ]
+  },
+  {
+   "id": "rocky-creed",
+   "name": "Rocky et Creed",
+   "look": {
+    "color": "#4a1a1a",
+    "accent": "#f0c878",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/uih1AURqSSYmQ3Udj67595ffZQV.png"
+    }
+   },
+   "collections": [
+    1575,
+    553717
+   ]
+  },
+  {
+   "id": "john-wick",
+   "name": "John Wick",
+   "look": {
+    "color": "#2e1b45",
+    "accent": "#d6a8ff",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/s3jV62aNQxK4f5GNwDWeQU7o9Df.png"
+    }
+   },
+   "collections": [
+    404609
+   ],
+   "movies": [
+    541671
+   ],
+   "tv": [
+    72710
+   ]
+  },
+  {
+   "id": "transformers",
+   "name": "Transformers",
+   "look": {
+    "color": "#23324a",
+    "accent": "#a9c8f5",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/biD62LMVxVgY5x0gc7DGCVkwGes.png"
+    }
+   },
+   "collections": [
+    8650
+   ],
+   "movies": [
+    424783,
+    698687
+   ]
+  },
+  {
+   "id": "ghostbusters",
+   "name": "S.O.S. Fantômes",
+   "look": {
+    "color": "#24402a",
+    "accent": "#a6f08c",
+    "theme": "Mondes fantastiques",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/ptk4WRdA3bavJ6XQLuRRCm3X4GE.png"
+    }
+   },
+   "collections": [
+    2980
+   ],
+   "movies": [
+    43074
+   ]
+  },
+  {
+   "id": "minions",
+   "name": "Moi, moche et méchant",
+   "look": {
+    "color": "#4d420d",
+    "accent": "#ffd93b",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/i0R8JLnOmHFgCPtSg7L1z8vAKPJ.png"
+    }
+   },
+   "collections": [
+    86066,
+    544669
+   ]
+  },
+  {
+   "id": "shrek",
+   "name": "Shrek",
+   "look": {
+    "color": "#2f4a12",
+    "accent": "#c3ec5a",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/dls5IzBRqYk74lXYYAq280XtNMS.png"
+    }
+   },
+   "collections": [
+    2150,
+    94602
+   ]
+  },
+  {
+   "id": "dragons",
+   "name": "Dragons",
+   "look": {
+    "color": "#1d3f5a",
+    "accent": "#ffab85",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/sSOVATjGATVSWpjCab3kd6tuRy2.png"
+    }
+   },
+   "collections": [
+    89137,
+    1458864
+   ],
+   "tv": [
+    78173
+   ]
+  },
+  {
+   "id": "toy-story",
+   "name": "Toy Story",
+   "look": {
+    "color": "#1a4d7a",
+    "accent": "#ffe04a",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/eX8LcW1zdjxvWNB5ZsZuhPO7NtP.png"
+    }
+   },
+   "collections": [
+    10194
+   ],
+   "movies": [
+    718789
+   ]
+  },
+  {
+   "id": "walking-dead",
+   "name": "The Walking Dead",
+   "look": {
+    "color": "#3a3a26",
+    "accent": "#e3d08a",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/A4wW4sa1PIPnOTrPoGkjIXoPcSF.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    1402,
+    62286,
+    94305,
+    136248,
+    194583,
+    211684,
+    206586
+   ]
+  },
+  {
+   "id": "game-of-thrones",
+   "name": "Game of Thrones",
+   "look": {
+    "color": "#2b3338",
+    "accent": "#e0bd7a",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/bWIugTKmUX5zuBCf4bSqNJ44nrn.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    1399,
+    94997,
+    224372
+   ]
+  },
+  {
+   "id": "breaking-bad",
+   "name": "Breaking Bad",
+   "look": {
+    "color": "#1d4a2c",
+    "accent": "#c9e86a",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/72OJ4Uqmdi8DwPqfjQtz7IG43cc.png"
+    }
+   },
+   "collections": [],
+   "movies": [
+    559969
+   ],
+   "tv": [
+    60059,
+    1396
+   ]
+  },
+  {
+   "id": "yellowstone",
+   "name": "Yellowstone",
+   "look": {
+    "color": "#4a3018",
+    "accent": "#f2bd74",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/2YUybYc9ZaRu58WXrrzolqfXqxx.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    118357,
+    157744,
+    73586,
+    290856
+   ]
+  },
+  {
+   "id": "the-boys",
+   "name": "The Boys",
+   "look": {
+    "color": "#4d1218",
+    "accent": "#ff9189",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/5xR4n0PW6vDABfvHlN2l9UWKJgB.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    76479,
+    205715,
+    152483
+   ]
+  },
+  {
+   "id": "dexter",
+   "name": "Dexter",
+   "look": {
+    "color": "#4a1216",
+    "accent": "#ff968c",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/uXzXYewedgg8PQjp5c2puoUYgCh.png",
+     "keep": 0.72
+    }
+   },
+   "collections": [],
+   "tv": [
+    1405,
+    131927,
+    219937,
+    259909
+   ]
+  },
+  {
+   "id": "big-bang",
+   "name": "The Big Bang Theory",
+   "look": {
+    "color": "#1c3f66",
+    "accent": "#ffd45c",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/krsdhZRZlwx8D31LzXTs893jvYl.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    1418,
+    71728,
+    243875
+   ]
+  },
+  {
+   "id": "vampire-diaries",
+   "name": "Vampire Diaries",
+   "look": {
+    "color": "#331a2c",
+    "accent": "#eaa3b4",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/xhv9MgwuLwRkRZUokS1bEdXFt6E.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    18165,
+    46896,
+    79460
+   ]
+  },
+  {
+   "id": "power",
+   "name": "Power",
+   "look": {
+    "color": "#2a2d3a",
+    "accent": "#c8cff0",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/wRSNyUgrMhr2iFRwg0MjmtnMUp8.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    54650,
+    97890,
+    124394,
+    119845
+   ]
+  },
+  {
+   "id": "doctor-who",
+   "name": "Doctor Who",
+   "look": {
+    "color": "#123a63",
+    "accent": "#8fd0ff",
+    "theme": "Séries cultes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/uKv3b4gqb0dODE4c1EfquFrh7tZ.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    121,
+    57243,
+    239770,
+    424
+   ]
+  },
+  {
+   "id": "mission-impossible",
+   "name": "Mission : Impossible",
+   "look": {
+    "color": "#4a1518",
+    "accent": "#ff9a86",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/wY2omXsxL1h112ewHwlV1OhcjpZ.png"
+    }
+   },
+   "collections": [
+    87359
+   ]
+  },
+  {
+   "id": "pirates",
+   "name": "Pirates des Caraïbes",
+   "look": {
+    "color": "#22383f",
+    "accent": "#ecc27a",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/tmPlhyFl50eL4OKfrTFXrfq5KIu.png",
+     "keep": 0.84
+    }
+   },
+   "collections": [
+    295
+   ]
+  },
+  {
+   "id": "mad-max",
+   "name": "Mad Max",
+   "look": {
+    "color": "#5c3512",
+    "accent": "#ffc552",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/ozPO9poThe6TKlH7OvHauYn9NtK.png"
+    }
+   },
+   "collections": [
+    8945
+   ]
+  },
+  {
+   "id": "karate-kid",
+   "name": "Karaté Kid",
+   "look": {
+    "color": "#5a2418",
+    "accent": "#ffb08a",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/4WXWDsCjwAplJrp5vwmCWujYy1j.png"
+    }
+   },
+   "collections": [
+    8580
+   ],
+   "tv": [
+    77169
+   ]
+  },
+  {
+   "id": "bourne",
+   "name": "Jason Bourne",
+   "look": {
+    "color": "#26343d",
+    "accent": "#a9d3e6",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/hXoQTvzX8LqRVodZzsKVXInCF9y.png"
+    }
+   },
+   "collections": [
+    31562
+   ]
+  },
+  {
+   "id": "die-hard",
+   "name": "Die Hard",
+   "look": {
+    "color": "#4d1a14",
+    "accent": "#ffa58c",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/czR0VkvmOFaeUq81tyBP1Zmj5yv.png"
+    }
+   },
+   "collections": [
+    1570
+   ]
+  },
+  {
+   "id": "rambo",
+   "name": "Rambo",
+   "look": {
+    "color": "#3a3a1e",
+    "accent": "#e6cf7a",
+    "theme": "Action et aventure",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/3oQZflDiFqv4t7wNh33ztrdwSRz.png"
+    }
+   },
+   "collections": [
+    5039
+   ]
+  },
+  {
+   "id": "avatar",
+   "name": "Avatar",
+   "look": {
+    "color": "#0f3f5c",
+    "accent": "#7fe0f5",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/bfyDWTohsMdoYqEs9gVjkQo8Gk1.png"
+    }
+   },
+   "collections": [
+    87096
+   ]
+  },
+  {
+   "id": "back-to-the-future",
+   "name": "Retour vers le futur",
+   "look": {
+    "color": "#2f2a5c",
+    "accent": "#ffc04a",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/qBgFS7Lln11vQ3zRtISUmKCDyrL.png"
+    }
+   },
+   "collections": [
+    264
+   ]
+  },
+  {
+   "id": "stargate",
+   "name": "Stargate",
+   "look": {
+    "color": "#1a3350",
+    "accent": "#9fd0f0",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/utVOobmdmEtPvguenLZq90Ye3mG.png"
+    }
+   },
+   "collections": [
+    44215
+   ],
+   "movies": [
+    2164
+   ],
+   "tv": [
+    4629,
+    2290,
+    5148
+   ]
+  },
+  {
+   "id": "tron",
+   "name": "Tron",
+   "look": {
+    "color": "#0d2f42",
+    "accent": "#7fe6ff",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/jv69jYqlkeTW5Bu6dGlULFqm4Xz.png"
+    }
+   },
+   "collections": [
+    63043
+   ]
+  },
+  {
+   "id": "men-in-black",
+   "name": "Men in Black",
+   "look": {
+    "color": "#23272c",
+    "accent": "#c9d6de",
+    "theme": "Galaxies et futurs",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/5wcTDZf6QPMmfD60Ab7uagrf43j.png"
+    }
+   },
+   "collections": [
+    86055
+   ],
+   "movies": [
+    479455
+   ]
+  },
+  {
+   "id": "twilight",
+   "name": "Twilight",
+   "look": {
+    "color": "#1f2f38",
+    "accent": "#b9d4de",
+    "theme": "Mondes fantastiques",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/8EUdQFZzIdKEGmEliGWcu7GTTHc.png"
+    }
+   },
+   "collections": [
+    33514
+   ]
+  },
+  {
+   "id": "narnia",
+   "name": "Le Monde de Narnia",
+   "look": {
+    "color": "#2c3f52",
+    "accent": "#ffb59a",
+    "theme": "Mondes fantastiques",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/3jjAqC7bT50N91ZWTp2uL26aLkX.png",
+     "keep": 0.73
+    }
+   },
+   "collections": [
+    420
+   ]
+  },
+  {
+   "id": "scream",
+   "name": "Scream",
+   "look": {
+    "color": "#2e2e36",
+    "accent": "#ffa3a3",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/xj4tbUx6p1EFoWdrkZkAGMktgT6.png"
+    }
+   },
+   "collections": [
+    2602
+   ],
+   "tv": [
+    62823
+   ]
+  },
+  {
+   "id": "halloween",
+   "name": "Halloween",
+   "look": {
+    "color": "#4a2a10",
+    "accent": "#ffab5c",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/emrZOwIoVKuBxe5qQG7SvzYOSmm.png"
+    }
+   },
+   "collections": [
+    91361,
+    126209
+   ]
+  },
+  {
+   "id": "vendredi-13",
+   "name": "Vendredi 13",
+   "look": {
+    "color": "#3d1518",
+    "accent": "#ff9c94",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/rMGr4qSimV1eHwPX778mXdg35jW.png"
+    }
+   },
+   "collections": [
+    9735
+   ],
+   "movies": [
+    13207
+   ]
+  },
+  {
+   "id": "saw",
+   "name": "Saw",
+   "look": {
+    "color": "#33302a",
+    "accent": "#dcc9a6",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/13rAAMcYMfBt8VugNE80QMIfWRB.png"
+    }
+   },
+   "collections": [
+    656
+   ]
+  },
+  {
+   "id": "resident-evil",
+   "name": "Resident Evil",
+   "look": {
+    "color": "#451419",
+    "accent": "#ff9f97",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/isqt97VPNPRCyBVy6ZaEj2geLJY.png"
+    }
+   },
+   "collections": [
+    17255,
+    133352
+   ],
+   "movies": [
+    460458,
+    1423191
+   ],
+   "tv": [
+    108296
+   ]
+  },
+  {
+   "id": "chucky",
+   "name": "Chucky",
+   "look": {
+    "color": "#1f3a5a",
+    "accent": "#ff9d7a",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/AgYN1OiH9DS8NMyteuQGTik0nyd.png"
+    }
+   },
+   "collections": [
+    10455
+   ],
+   "tv": [
+    90462
+   ]
+  },
+  {
+   "id": "evil-dead",
+   "name": "Evil Dead",
+   "look": {
+    "color": "#3f1c14",
+    "accent": "#f7a884",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/rTdIHuwLUyJhg9u4ElU7LWHIp2Y.png"
+    }
+   },
+   "collections": [
+    1960,
+    1826734
+   ],
+   "tv": [
+    62264
+   ]
+  },
+  {
+   "id": "destination-finale",
+   "name": "Destination finale",
+   "look": {
+    "color": "#23333d",
+    "accent": "#a8cfe0",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/4OtEy2T82nttBE9xEHlnWdA16Ys.png"
+    }
+   },
+   "collections": [
+    8864
+   ]
+  },
+  {
+   "id": "insidious",
+   "name": "Insidious",
+   "look": {
+    "color": "#3a1322",
+    "accent": "#ff9aa8",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/g3u7E0mBdR2IPMOBqHVHCzbUjss.png"
+    }
+   },
+   "collections": [
+    228446
+   ]
+  },
+  {
+   "id": "american-nightmare",
+   "name": "American Nightmare",
+   "look": {
+    "color": "#2a2440",
+    "accent": "#c3b8ff",
+    "theme": "Frissons",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/g2Af6yXdAVRehYfpYbWHiFIE0db.png"
+    }
+   },
+   "collections": [
+    256322
+   ]
+  },
+  {
+   "id": "ncis",
+   "name": "NCIS",
+   "look": {
+    "color": "#16304f",
+    "accent": "#9ac4f2",
+    "theme": "Enquêtes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/bRUIbYZkAtGhDw2fWteAJkg7WjR.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    4614,
+    17610,
+    61387,
+    157950,
+    243006,
+    247732,
+    319800,
+    4376
+   ]
+  },
+  {
+   "id": "les-experts",
+   "name": "Les Experts",
+   "look": {
+    "color": "#14403a",
+    "accent": "#8ff0c8",
+    "theme": "Enquêtes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/4oKegz0MTUSnzFqr2Pn2FMdb5bX.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    1431,
+    1620,
+    2458,
+    61811,
+    122194
+   ]
+  },
+  {
+   "id": "chicago",
+   "name": "Chicago",
+   "look": {
+    "color": "#4f2412",
+    "accent": "#ffb184",
+    "theme": "Enquêtes",
+    "logo": null
+   },
+   "collections": [],
+   "tv": [
+    44006,
+    58841,
+    62650,
+    67993
+   ]
+  },
+  {
+   "id": "fbi",
+   "name": "FBI",
+   "look": {
+    "color": "#1c2c4a",
+    "accent": "#ffd35a",
+    "theme": "Enquêtes",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/is5odRmvQjZWott40cMnRZDip5s.png"
+    }
+   },
+   "collections": [],
+   "tv": [
+    80748,
+    121658,
+    94372
+   ]
+  },
+  {
+   "id": "dragon-ball",
+   "name": "Dragon Ball",
+   "look": {
+    "color": "#7a3a0a",
+    "accent": "#ffd23d",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/bfGb8uMRWCglNSukoCC43rJHAYw.png"
+    }
+   },
+   "collections": [
+    425164,
+    620873,
+    386410
+   ],
+   "tv": [
+    12609,
+    12971,
+    12697,
+    61709,
+    62715,
+    236994,
+    312359,
+    80020
+   ]
+  },
+  {
+   "id": "one-piece",
+   "name": "One Piece",
+   "look": {
+    "color": "#14486b",
+    "accent": "#ffd76a",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/ur3luprdGZFBlQZzRguvtILY5Ur.png"
+    }
+   },
+   "collections": [
+    23456
+   ],
+   "movies": [
+    422807,
+    172329,
+    215180,
+    245538,
+    290271,
+    373879,
+    373877,
+    541867,
+    433157
+   ],
+   "tv": [
+    37854,
+    111110,
+    318918
+   ]
+  },
+  {
+   "id": "naruto",
+   "name": "Naruto",
+   "look": {
+    "color": "#7a3410",
+    "accent": "#ffb95c",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/kaZ99sfclCKWnUgmW7AYrok03Am.png"
+    }
+   },
+   "collections": [
+    23616
+   ],
+   "tv": [
+    46260,
+    31910,
+    70881
+   ]
+  },
+  {
+   "id": "pokemon",
+   "name": "Pokémon",
+   "look": {
+    "color": "#1f4788",
+    "accent": "#ffd84a",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/xvERvRImZQOj83WPj1y3nxPxMDv.png"
+    }
+   },
+   "collections": [
+    34055,
+    661031
+   ],
+   "movies": [
+    447404,
+    571891
+   ],
+   "tv": [
+    60572,
+    220150
+   ]
+  },
+  {
+   "id": "detective-conan",
+   "name": "Détective Conan",
+   "look": {
+    "color": "#1f3560",
+    "accent": "#ff9f92",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/fXAb4D8kzShj5Ok83roHS1sdG1W.png"
+    }
+   },
+   "collections": [
+    39199
+   ],
+   "movies": [
+    1244064
+   ],
+   "tv": [
+    30983,
+    195923
+   ]
+  },
+  {
+   "id": "demon-slayer",
+   "name": "Demon Slayer",
+   "look": {
+    "color": "#1c4038",
+    "accent": "#8fe0c0",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/mrhydE7gus0t83Or2ouRIYjIveY.png"
+    }
+   },
+   "collections": [
+    925155
+   ],
+   "tv": [
+    85937
+   ]
+  },
+  {
+   "id": "jujutsu-kaisen",
+   "name": "Jujutsu Kaisen",
+   "look": {
+    "color": "#2b2350",
+    "accent": "#bdb2ff",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/fcJa9bXXfF33p5WwLMO2U10VZgc.png"
+    }
+   },
+   "collections": [
+    1529614
+   ],
+   "tv": [
+    95479
+   ]
+  },
+  {
+   "id": "my-hero-academia",
+   "name": "My Hero Academia",
+   "look": {
+    "color": "#17502f",
+    "accent": "#ffe05a",
+    "theme": "Animation japonaise",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/5qaysHJfDLOmJCW8IJbNj52QVyJ.png"
+    }
+   },
+   "collections": [
+    1189668
+   ],
+   "tv": [
+    65930,
+    280110
+   ]
+  },
+  {
+   "id": "lion-king",
+   "name": "Le Roi lion",
+   "look": {
+    "color": "#6b3a0c",
+    "accent": "#ffc34d",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/5nj398rgsVQlWGEXQs0YmB7wpRh.png"
+    }
+   },
+   "collections": [
+    94032,
+    762512
+   ]
+  },
+  {
+   "id": "ice-age",
+   "name": "L’Âge de glace",
+   "look": {
+    "color": "#1d4f70",
+    "accent": "#a9e4ff",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/apX1dx4wInJc2Poei7WKim4LrQa.png"
+    }
+   },
+   "collections": [
+    8354
+   ]
+  },
+  {
+   "id": "kung-fu-panda",
+   "name": "Kung Fu Panda",
+   "look": {
+    "color": "#6a1d12",
+    "accent": "#ffcf4a",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/gkpcd4k3IrkqIAqRBNLLjBHGYyr.png"
+    }
+   },
+   "collections": [
+    77816
+   ],
+   "movies": [
+    50393
+   ]
+  },
+  {
+   "id": "madagascar",
+   "name": "Madagascar",
+   "look": {
+    "color": "#1f5a3a",
+    "accent": "#ffbf4a",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/4WxLPaAiWA2bCEW76XRwt09hmBJ.png"
+    }
+   },
+   "collections": [
+    14740
+   ],
+   "movies": [
+    270946
+   ]
+  },
+  {
+   "id": "cars",
+   "name": "Cars",
+   "look": {
+    "color": "#64181a",
+    "accent": "#ffa394",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/42wamhnoKqfLBpaXm5gNthHuOLm.png"
+    }
+   },
+   "collections": [
+    87118
+   ]
+  },
+  {
+   "id": "hotel-transylvania",
+   "name": "Hôtel Transylvanie",
+   "look": {
+    "color": "#3a2060",
+    "accent": "#e8dc4a",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/pYqZZEU36rxkVFFBiohRN00gSsQ.png"
+    }
+   },
+   "collections": [
+    185103
+   ]
+  },
+  {
+   "id": "paddington",
+   "name": "Paddington",
+   "look": {
+    "color": "#1c3f78",
+    "accent": "#ffb648",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/yYzLbuWK93XGyxMnsQkHTS2NZwn.png"
+    }
+   },
+   "collections": [
+    488924
+   ]
+  },
+  {
+   "id": "sonic",
+   "name": "Sonic",
+   "look": {
+    "color": "#12357e",
+    "accent": "#ffc94a",
+    "theme": "Pour toute la famille",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/6PqBzGCwPkasNoHoUFgLupExTRl.png",
+     "keep": 0.72
+    }
+   },
+   "collections": [
+    720879
+   ],
+   "tv": [
+    158300
+   ]
+  },
+  {
+   "id": "asterix",
+   "name": "Astérix et Obélix",
+   "look": {
+    "color": "#1c4f63",
+    "accent": "#ffd05a",
+    "theme": "Comédies françaises",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/jJ9SUZmoDjMbNKzSRIuZjdGD11A.png",
+     "keep": 0.78
+    }
+   },
+   "collections": [
+    2396,
+    94039
+   ],
+   "tv": [
+    122781
+   ]
+  },
+  {
+   "id": "kaamelott",
+   "name": "Kaamelott",
+   "look": {
+    "color": "#33372e",
+    "accent": "#dfcf9a",
+    "theme": "Comédies françaises",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/2ycuc5DcQFIrOlVUcSdvYLSFgEf.png"
+    }
+   },
+   "collections": [
+    1076903
+   ],
+   "tv": [
+    11466
+   ]
+  },
+  {
+   "id": "oss-117",
+   "name": "OSS 117",
+   "look": {
+    "color": "#5a2c12",
+    "accent": "#ffb47a",
+    "theme": "Comédies françaises",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/yFjgUmaznvaRvXS0qe85DBgFOyz.png",
+     "keep": 0.82
+    }
+   },
+   "collections": [
+    1413999
+   ]
+  },
+  {
+   "id": "les-tuche",
+   "name": "Les Tuche",
+   "look": {
+    "color": "#4f3a10",
+    "accent": "#ffd06a",
+    "theme": "Comédies françaises",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/9mcvfAL0aEStppaShwTIKxAdiwe.png"
+    }
+   },
+   "collections": [
+    389544
+   ]
+  },
+  {
+   "id": "les-bronzes",
+   "name": "Les Bronzés",
+   "look": {
+    "color": "#14506a",
+    "accent": "#ffd34a",
+    "theme": "Comédies françaises",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/qSDnENhV0rc5420fsymA711ivI2.png"
+    }
+   },
+   "collections": [
+    52835
+   ]
+  },
+  {
+   "id": "gendarme",
+   "name": "Le Gendarme",
+   "look": {
+    "color": "#173f78",
+    "accent": "#ffe04a",
+    "theme": "Comédies françaises",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/tiyPGiUnUIHcOS9osRmrX0ITTJa.png",
+     "keep": 0.58
+    }
+   },
+   "collections": [
+    10517
+   ]
+  },
+  {
+   "id": "taxi",
+   "name": "Taxi",
+   "look": {
+    "color": "#2c2c30",
+    "accent": "#ffc83d",
+    "theme": "Comédies françaises",
+    "logo": {
+     "src": "https://image.tmdb.org/t/p/w500/iLMswXtpsACHcbH2EdtOzNm7etY.png"
+    }
+   },
+   "collections": [
+    211721
+   ]
+  }
+ ],
+ "stories": {
+  "star-wars": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Haute République",
+     "keys": [
+      "tv-202998",
+      "tv-114479"
+     ]
+    },
+    {
+     "name": "Chute des Jedi",
+     "keys": [
+      "movie-1893",
+      "movie-1894",
+      "tv-3122",
+      "movie-12180",
+      "tv-4194",
+      "tv-203085",
+      "movie-1895"
+     ]
+    },
+    {
+     "name": "Règne de l’Empire",
+     "keys": [
+      "tv-105971",
+      "tv-289219",
+      "movie-348350",
+      "tv-92830",
+      "tv-60554",
+      "tv-83867"
+     ]
+    },
+    {
+     "name": "Rébellion",
+     "keys": [
+      "movie-330459",
+      "movie-11",
+      "movie-1891",
+      "movie-1884",
+      "movie-10372",
+      "movie-1892"
+     ]
+    },
+    {
+     "name": "Nouvelle République",
+     "keys": [
+      "tv-82856",
+      "tv-115036",
+      "tv-114461",
+      "tv-202879",
+      "movie-1228710"
+     ]
+    },
+    {
+     "name": "Premier Ordre",
+     "keys": [
+      "tv-79093",
+      "movie-140607",
+      "movie-181808",
+      "movie-181812"
+     ]
+    }
+   ],
+   "views": [
+    {
+     "name": "La saga principale",
+     "keys": [
+      "movie-1893",
+      "movie-1894",
+      "movie-1895",
+      "movie-11",
+      "movie-1891",
+      "movie-1892",
+      "movie-140607",
+      "movie-181808",
+      "movie-181812"
+     ]
+    },
+    {
+     "name": "Animation",
+     "keys": [
+      "movie-12180",
+      "tv-202998",
+      "tv-3122",
+      "tv-4194",
+      "tv-203085",
+      "tv-105971",
+      "tv-289219",
+      "tv-60554",
+      "tv-79093",
+      "tv-114478"
+     ]
+    }
+   ]
+  },
+  "harry-potter": {
+   "kind": "chapters",
+   "heading": "Sept années à Poudlard",
+   "chapters": [
+    {
+     "key": "movie-671",
+     "name": "Première année",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-672",
+     "name": "Deuxième année",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-673",
+     "name": "Troisième année",
+     "mark": "3",
+     "part": null
+    },
+    {
+     "key": "movie-674",
+     "name": "Quatrième année",
+     "mark": "4",
+     "part": null
+    },
+    {
+     "key": "movie-675",
+     "name": "Cinquième année",
+     "mark": "5",
+     "part": null
+    },
+    {
+     "key": "movie-767",
+     "name": "Sixième année",
+     "mark": "6",
+     "part": null
+    },
+    {
+     "key": "movie-12444",
+     "name": "Septième année, partie 1",
+     "mark": "7",
+     "part": "partie 1"
+    },
+    {
+     "key": "movie-12445",
+     "name": "Septième année, partie 2",
+     "mark": "7",
+     "part": "partie 2"
+    }
+   ],
+   "groups": [
+    {
+     "name": "Avant Harry : Les Animaux fantastiques",
+     "keys": [
+      "movie-259316",
+      "movie-338952",
+      "movie-338953"
+     ]
+    }
+   ]
+  },
+  "marvel": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Avant les Avengers",
+     "keys": [
+      "movie-1771",
+      "tv-61550",
+      "movie-299537"
+     ]
+    },
+    {
+     "name": "La première équipe",
+     "keys": [
+      "movie-1726",
+      "movie-10138",
+      "movie-1724",
+      "movie-10195",
+      "movie-24428"
+     ]
+    },
+    {
+     "name": "Après New York",
+     "keys": [
+      "movie-68721",
+      "tv-1403",
+      "movie-76338",
+      "movie-100402",
+      "movie-118340",
+      "movie-283995",
+      "tv-61889",
+      "tv-38472",
+      "movie-99861",
+      "movie-102899"
+     ]
+    },
+    {
+     "name": "Les Avengers divisés",
+     "keys": [
+      "movie-271110",
+      "movie-497698",
+      "tv-62126",
+      "tv-62127",
+      "tv-62285",
+      "movie-284054",
+      "movie-315635",
+      "tv-67178",
+      "movie-284052",
+      "movie-284053",
+      "movie-363088"
+     ]
+    },
+    {
+     "name": "Face à Thanos",
+     "keys": [
+      "movie-299536",
+      "movie-299534"
+     ]
+    },
+    {
+     "name": "Après Endgame",
+     "keys": [
+      "tv-84958",
+      "tv-85271",
+      "tv-88396",
+      "movie-566525",
+      "movie-429617",
+      "movie-524434",
+      "movie-634649",
+      "movie-453395",
+      "tv-88329",
+      "tv-92749",
+      "movie-505642",
+      "tv-122226",
+      "tv-92783",
+      "tv-92782",
+      "movie-616037",
+      "tv-114471",
+      "movie-894205",
+      "movie-774752"
+     ]
+    },
+    {
+     "name": "Vers Doomsday",
+     "keys": [
+      "movie-640146",
+      "movie-447365",
+      "tv-114472",
+      "movie-609681",
+      "movie-533535",
+      "tv-138501",
+      "tv-202555",
+      "movie-822119",
+      "movie-986056",
+      "tv-198178",
+      "movie-617126",
+      "movie-969681",
+      "movie-1003596"
+     ]
+    }
+   ],
+   "views": [
+    {
+     "name": "Les Avengers",
+     "keys": [
+      "movie-24428",
+      "movie-99861",
+      "movie-299536",
+      "movie-299534",
+      "movie-1003596"
+     ]
+    },
+    {
+     "name": "Animation",
+     "keys": [
+      "tv-91363",
+      "tv-241388",
+      "tv-138505"
+     ]
+    }
+   ]
+  },
+  "x-men": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Les débuts",
+     "keys": [
+      "movie-49538",
+      "movie-2080"
+     ]
+    },
+    {
+     "name": "La première équipe",
+     "keys": [
+      "movie-36657",
+      "movie-36658",
+      "movie-36668",
+      "movie-76170"
+     ]
+    },
+    {
+     "name": "Le temps réécrit",
+     "keys": [
+      "movie-127585",
+      "movie-246655",
+      "movie-320288"
+     ]
+    },
+    {
+     "name": "Deadpool et Logan",
+     "keys": [
+      "movie-293660",
+      "movie-383498",
+      "movie-263115",
+      "movie-533535"
+     ]
+    },
+    {
+     "name": "Le dessin animé",
+     "keys": [
+      "tv-4574",
+      "tv-138502"
+     ]
+    }
+   ],
+   "views": [
+    {
+     "name": "Wolverine",
+     "keys": [
+      "movie-2080",
+      "movie-76170",
+      "movie-263115",
+      "movie-533535"
+     ]
+    }
+   ]
+  },
+  "star-trek": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "XXIIe siècle",
+     "keys": [
+      "tv-314"
+     ]
+    },
+    {
+     "name": "XXIIIe siècle",
+     "keys": [
+      "tv-67198",
+      "tv-103516",
+      "tv-253",
+      "tv-1992",
+      "movie-152",
+      "movie-154",
+      "movie-157",
+      "movie-168",
+      "movie-172",
+      "movie-174"
+     ]
+    },
+    {
+     "name": "XXIVe siècle",
+     "keys": [
+      "movie-1114894",
+      "tv-655",
+      "tv-580",
+      "movie-193",
+      "tv-1855",
+      "movie-199",
+      "movie-200",
+      "movie-201",
+      "tv-85948",
+      "tv-106393",
+      "tv-85949"
+     ]
+    },
+    {
+     "name": "XXXIIe siècle",
+     "keys": [
+      "tv-223530"
+     ]
+    },
+    {
+     "name": "L’autre chronologie",
+     "keys": [
+      "movie-13475",
+      "movie-54138",
+      "movie-188927"
+     ]
+    }
+   ],
+   "views": [
+    {
+     "name": "Kirk et Spock",
+     "keys": [
+      "tv-253",
+      "tv-1992",
+      "movie-152",
+      "movie-154",
+      "movie-157",
+      "movie-168",
+      "movie-172",
+      "movie-174"
+     ]
+    },
+    {
+     "name": "Picard",
+     "keys": [
+      "tv-655",
+      "movie-193",
+      "movie-199",
+      "movie-200",
+      "movie-201",
+      "tv-85949"
+     ]
+    },
+    {
+     "name": "Animation",
+     "keys": [
+      "tv-1992",
+      "tv-85948",
+      "tv-106393"
+     ]
+    }
+   ]
+  },
+  "middle-earth": {
+   "kind": "chapters",
+   "heading": "Le voyage en Terre du Milieu",
+   "chapters": [
+    {
+     "key": "movie-49051",
+     "name": "Le Hobbit, volet 1",
+     "mark": "1",
+     "part": "Le Hobbit"
+    },
+    {
+     "key": "movie-57158",
+     "name": "Le Hobbit, volet 2",
+     "mark": "2",
+     "part": "Le Hobbit"
+    },
+    {
+     "key": "movie-122917",
+     "name": "Le Hobbit, volet 3",
+     "mark": "3",
+     "part": "Le Hobbit"
+    },
+    {
+     "key": "movie-120",
+     "name": "Les anneaux, volet 1",
+     "mark": "1",
+     "part": "Les anneaux"
+    },
+    {
+     "key": "movie-121",
+     "name": "Les anneaux, volet 2",
+     "mark": "2",
+     "part": "Les anneaux"
+    },
+    {
+     "key": "movie-122",
+     "name": "Les anneaux, volet 3",
+     "mark": "3",
+     "part": "Les anneaux"
+    }
+   ],
+   "groups": [
+    {
+     "name": "Bien avant Bilbo et Frodon",
+     "keys": [
+      "tv-84773",
+      "movie-839033"
+     ]
+    }
+   ]
+  },
+  "hunger-games": {
+   "kind": "chapters",
+   "heading": "Des premiers jeux à la révolte",
+   "chapters": [
+    {
+     "key": "movie-695721",
+     "name": "Les dixièmes jeux",
+     "mark": "10",
+     "part": "jeux"
+    },
+    {
+     "key": "movie-1300968",
+     "name": "Les cinquantièmes jeux",
+     "mark": "50",
+     "part": "jeux"
+    },
+    {
+     "key": "movie-70160",
+     "name": "Les soixante-quatorzièmes jeux",
+     "mark": "74",
+     "part": "jeux"
+    },
+    {
+     "key": "movie-101299",
+     "name": "Les soixante-quinzièmes jeux",
+     "mark": "75",
+     "part": "jeux"
+    },
+    {
+     "key": "movie-131631",
+     "name": "La révolte, partie 1",
+     "mark": "1",
+     "part": "la révolte"
+    },
+    {
+     "key": "movie-131634",
+     "name": "La révolte, partie 2",
+     "mark": "2",
+     "part": "la révolte"
+    }
+   ],
+   "groups": []
+  },
+  "dune": {
+   "kind": "chapters",
+   "heading": "La trilogie de Denis Villeneuve",
+   "chapters": [
+    {
+     "key": "movie-438631",
+     "name": "Première partie",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-693134",
+     "name": "Deuxième partie",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-1170608",
+     "name": "Troisième partie",
+     "mark": "3",
+     "part": null
+    }
+   ],
+   "groups": [
+    {
+     "name": "Dix mille ans plus tôt",
+     "keys": [
+      "tv-90228"
+     ]
+    },
+    {
+     "name": "Les autres adaptations",
+     "keys": [
+      "movie-841",
+      "tv-19566",
+      "tv-9156"
+     ]
+    }
+   ]
+  },
+  "james-bond": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Sean Connery",
+     "detail": "Le premier 007",
+     "keys": [
+      "movie-646",
+      "movie-657",
+      "movie-658",
+      "movie-660",
+      "movie-667",
+      "movie-681"
+     ]
+    },
+    {
+     "name": "George Lazenby",
+     "detail": "Le temps d’un film",
+     "keys": [
+      "movie-668"
+     ]
+    },
+    {
+     "name": "Roger Moore",
+     "detail": "L’élégance et l’humour",
+     "keys": [
+      "movie-253",
+      "movie-682",
+      "movie-691",
+      "movie-698",
+      "movie-699",
+      "movie-700",
+      "movie-707"
+     ]
+    },
+    {
+     "name": "Timothy Dalton",
+     "detail": "Un 007 plus dur",
+     "keys": [
+      "movie-708",
+      "movie-709"
+     ]
+    },
+    {
+     "name": "Pierce Brosnan",
+     "detail": "Le retour des années 90",
+     "keys": [
+      "movie-710",
+      "movie-714",
+      "movie-36643",
+      "movie-36669"
+     ]
+    },
+    {
+     "name": "Daniel Craig",
+     "detail": "L’histoire reprise à zéro",
+     "keys": [
+      "movie-36557",
+      "movie-10764",
+      "movie-37724",
+      "movie-206647",
+      "movie-370172"
+     ]
+    },
+    {
+     "name": "Hors série",
+     "detail": "En marge de la saga officielle",
+     "keys": [
+      "movie-12208",
+      "movie-36670"
+     ]
+    }
+   ]
+  },
+  "spider-man": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Tobey Maguire",
+     "detail": "La trilogie de Sam Raimi",
+     "keys": [
+      "movie-557",
+      "movie-558",
+      "movie-559"
+     ]
+    },
+    {
+     "name": "Andrew Garfield",
+     "detail": "The Amazing Spider-Man",
+     "keys": [
+      "movie-1930",
+      "movie-102382"
+     ]
+    },
+    {
+     "name": "Tom Holland",
+     "detail": "Aux côtés des Avengers",
+     "keys": [
+      "movie-315635",
+      "movie-429617",
+      "movie-634649",
+      "movie-969681"
+     ]
+    },
+    {
+     "name": "Miles Morales",
+     "detail": "Le Spider-Verse, en animation",
+     "keys": [
+      "movie-324857",
+      "movie-569094"
+     ]
+    },
+    {
+     "name": "Autour de Spider-Man",
+     "detail": "Venom, Morbius et les autres",
+     "keys": [
+      "movie-335983",
+      "movie-580489",
+      "movie-912649",
+      "movie-526896",
+      "movie-634492",
+      "movie-539972"
+     ]
+    },
+    {
+     "name": "Spider-Noir",
+     "detail": "La série",
+     "keys": [
+      "tv-220102"
+     ]
+    }
+   ]
+  },
+  "dc": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Superman",
+     "detail": "Avec Christopher Reeve",
+     "keys": [
+      "movie-1924",
+      "movie-8536",
+      "movie-9531",
+      "movie-11411"
+     ]
+    },
+    {
+     "name": "Batman",
+     "detail": "De Tim Burton à Joel Schumacher",
+     "keys": [
+      "movie-268",
+      "movie-364",
+      "movie-414",
+      "movie-415"
+     ]
+    },
+    {
+     "name": "Le Chevalier noir",
+     "detail": "La trilogie de Christopher Nolan",
+     "keys": [
+      "movie-272",
+      "movie-155",
+      "movie-49026"
+     ]
+    },
+    {
+     "name": "La Ligue de justice",
+     "detail": "De Man of Steel à Aquaman",
+     "keys": [
+      "movie-49521",
+      "movie-209112",
+      "movie-297761",
+      "movie-297762",
+      "movie-141052",
+      "movie-791373",
+      "movie-297802",
+      "movie-287947",
+      "movie-495764",
+      "movie-464052",
+      "movie-436969",
+      "movie-436270",
+      "movie-594767",
+      "movie-298618",
+      "movie-565770",
+      "movie-572802"
+     ]
+    },
+    {
+     "name": "Gotham à part",
+     "detail": "Joker et The Batman",
+     "keys": [
+      "movie-475557",
+      "movie-414906",
+      "tv-194764",
+      "movie-889737",
+      "movie-806704"
+     ]
+    },
+    {
+     "name": "Le nouvel univers DC",
+     "detail": "Sous la direction de James Gunn",
+     "keys": [
+      "tv-110492",
+      "tv-219543",
+      "movie-1061474",
+      "movie-1081003",
+      "tv-95350",
+      "movie-1400940",
+      "movie-1523140"
+     ]
+    },
+    {
+     "name": "À la télévision",
+     "detail": "De Smallville à Superman & Loïs",
+     "keys": [
+      "tv-4604",
+      "tv-1412",
+      "tv-60708",
+      "tv-60735",
+      "tv-62688",
+      "tv-62643",
+      "tv-71663",
+      "tv-75450",
+      "tv-79501",
+      "tv-89247",
+      "tv-95057"
+     ]
+    }
+   ]
+  },
+  "planet-of-the-apes": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "La saga d’origine",
+     "detail": "Cinq films, puis une série",
+     "keys": [
+      "movie-871",
+      "movie-1685",
+      "movie-1687",
+      "movie-1688",
+      "movie-1705",
+      "tv-19"
+     ]
+    },
+    {
+     "name": "Le remake",
+     "detail": "Vu par Tim Burton",
+     "keys": [
+      "movie-869"
+     ]
+    },
+    {
+     "name": "César",
+     "detail": "De la révolte à la guerre",
+     "keys": [
+      "movie-61791",
+      "movie-119450",
+      "movie-281338"
+     ]
+    },
+    {
+     "name": "Le Nouveau Royaume",
+     "detail": "Des générations après César",
+     "keys": [
+      "movie-653346"
+     ]
+    }
+   ]
+  },
+  "walking-dead": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "L’effondrement",
+     "keys": [
+      "tv-62286"
+     ]
+    },
+    {
+     "name": "Rick et les siens",
+     "keys": [
+      "tv-1402"
+     ]
+    },
+    {
+     "name": "Dix ans après",
+     "keys": [
+      "tv-94305"
+     ]
+    },
+    {
+     "name": "Chacun sa route",
+     "keys": [
+      "tv-206586",
+      "tv-211684",
+      "tv-194583"
+     ]
+    },
+    {
+     "name": "Histoires isolées",
+     "keys": [
+      "tv-136248"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "game-of-thrones": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "La danse des dragons",
+     "keys": [
+      "tv-94997"
+     ]
+    },
+    {
+     "name": "Cent ans avant le Trône de fer",
+     "keys": [
+      "tv-224372"
+     ]
+    },
+    {
+     "name": "La guerre des cinq rois",
+     "keys": [
+      "tv-1399"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "breaking-bad": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Avant Walter White",
+     "keys": [
+      "tv-60059"
+     ]
+    },
+    {
+     "name": "L’ascension de Heisenberg",
+     "keys": [
+      "tv-1396"
+     ]
+    },
+    {
+     "name": "La fuite de Jesse",
+     "keys": [
+      "movie-559969"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "yellowstone": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "1883",
+     "keys": [
+      "tv-118357"
+     ]
+    },
+    {
+     "name": "1923",
+     "keys": [
+      "tv-157744"
+     ]
+    },
+    {
+     "name": "De nos jours",
+     "keys": [
+      "tv-73586",
+      "tv-290856"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "dexter": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Les débuts",
+     "keys": [
+      "tv-219937"
+     ]
+    },
+    {
+     "name": "Miami",
+     "keys": [
+      "tv-1405"
+     ]
+    },
+    {
+     "name": "Dix ans après",
+     "keys": [
+      "tv-131927"
+     ]
+    },
+    {
+     "name": "Le retour",
+     "keys": [
+      "tv-259909"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "big-bang": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "L’enfance de Sheldon",
+     "keys": [
+      "tv-71728"
+     ]
+    },
+    {
+     "name": "Georgie, jeune marié",
+     "keys": [
+      "tv-243875"
+     ]
+    },
+    {
+     "name": "Les années Pasadena",
+     "keys": [
+      "tv-1418"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "stargate": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "La première porte",
+     "keys": [
+      "movie-2164"
+     ]
+    },
+    {
+     "name": "SG-1",
+     "keys": [
+      "tv-4629",
+      "movie-13001",
+      "movie-12914"
+     ]
+    },
+    {
+     "name": "La cité d’Atlantis",
+     "keys": [
+      "tv-2290"
+     ]
+    },
+    {
+     "name": "À bord du Destinée",
+     "keys": [
+      "tv-5148"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "dragon-ball": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "L’enfance de Goku",
+     "keys": [
+      "tv-12609",
+      "movie-39144",
+      "movie-39145",
+      "movie-116776",
+      "movie-39148"
+     ]
+    },
+    {
+     "name": "Les années Z",
+     "keys": [
+      "tv-12971",
+      "tv-61709"
+     ]
+    },
+    {
+     "name": "Après Boo",
+     "keys": [
+      "tv-236994",
+      "movie-126963",
+      "movie-303857",
+      "tv-62715",
+      "tv-312359",
+      "movie-503314",
+      "movie-610150"
+     ]
+    },
+    {
+     "name": "L’autre suite",
+     "keys": [
+      "tv-12697"
+     ]
+    },
+    {
+     "name": "Les films Z",
+     "keys": [
+      "movie-28609",
+      "movie-39100",
+      "movie-39101",
+      "movie-39102",
+      "movie-24752",
+      "movie-39103",
+      "movie-39104",
+      "movie-34433",
+      "movie-39105",
+      "movie-44251",
+      "movie-39106",
+      "movie-39107",
+      "movie-39108"
+     ]
+    },
+    {
+     "name": "Hors série",
+     "keys": [
+      "tv-80020"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "one-piece": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "L’anime",
+     "detail": "Depuis 1999",
+     "keys": [
+      "tv-37854"
+     ]
+    },
+    {
+     "name": "En chair et en os",
+     "detail": "La série avec Iñaki Godoy",
+     "keys": [
+      "tv-111110"
+     ]
+    },
+    {
+     "name": "Au cinéma",
+     "detail": "Les longs métrages",
+     "keys": [
+      "movie-19576",
+      "movie-23446",
+      "movie-44725",
+      "movie-44727",
+      "movie-44728",
+      "movie-44729",
+      "movie-44730",
+      "movie-25278",
+      "movie-44731",
+      "movie-41498",
+      "movie-176983",
+      "movie-374205",
+      "movie-568012",
+      "movie-900667"
+     ]
+    },
+    {
+     "name": "Épisodes spéciaux",
+     "detail": "Retours sur les grands moments",
+     "keys": [
+      "movie-422807",
+      "movie-172329",
+      "movie-215180",
+      "movie-245538",
+      "movie-290271",
+      "movie-373879",
+      "movie-373877",
+      "movie-541867",
+      "movie-433157"
+     ]
+    },
+    {
+     "name": "Version LEGO",
+     "detail": "La mini-série",
+     "keys": [
+      "tv-318918"
+     ]
+    }
+   ]
+  },
+  "naruto": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Naruto enfant",
+     "keys": [
+      "tv-46260",
+      "movie-16907",
+      "movie-16910",
+      "movie-18861"
+     ]
+    },
+    {
+     "name": "Shippuden",
+     "keys": [
+      "tv-31910",
+      "movie-118406",
+      "movie-317442"
+     ]
+    },
+    {
+     "name": "La génération de Boruto",
+     "keys": [
+      "movie-347201",
+      "tv-70881"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "pokemon": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Les séries",
+     "detail": "Sacha, puis Liko et Rhod",
+     "keys": [
+      "tv-60572",
+      "tv-220150"
+     ]
+    },
+    {
+     "name": "Les premiers films",
+     "detail": "De Mewtwo aux gardiens d’Altomare",
+     "keys": [
+      "movie-10228",
+      "movie-12599",
+      "movie-10991",
+      "movie-12600",
+      "movie-33875"
+     ]
+    },
+    {
+     "name": "Une autre histoire de Sacha",
+     "detail": "La rencontre avec Pikachu, réécrite",
+     "keys": [
+      "movie-436931",
+      "movie-494407",
+      "movie-662708"
+     ]
+    },
+    {
+     "name": "Hors série",
+     "detail": "Détective Pikachu et Mewtwo en 3D",
+     "keys": [
+      "movie-447404",
+      "movie-571891"
+     ]
+    }
+   ]
+  },
+  "asterix": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "En dessin animé",
+     "detail": "Depuis 1967",
+     "keys": [
+      "movie-11047",
+      "movie-9929",
+      "movie-9385",
+      "movie-8868",
+      "movie-9318",
+      "movie-11625",
+      "movie-9369",
+      "movie-9642",
+      "movie-170522",
+      "movie-527729",
+      "movie-1084728"
+     ]
+    },
+    {
+     "name": "En chair et en os",
+     "detail": "De Christian Clavier à Guillaume Canet",
+     "keys": [
+      "movie-9564",
+      "movie-2899",
+      "movie-2395",
+      "movie-99770",
+      "movie-643215"
+     ]
+    },
+    {
+     "name": "La mini-série",
+     "detail": "Par Alain Chabat",
+     "keys": [
+      "tv-122781"
+     ]
+    }
+   ]
+  },
+  "kaamelott": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Les six livres",
+     "keys": [
+      "tv-11466"
+     ]
+    },
+    {
+     "name": "Dix ans après",
+     "keys": [
+      "movie-577242",
+      "movie-1076897",
+      "movie-1076902"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "karate-kid": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Monsieur Miyagi",
+     "detail": "Les films d’origine",
+     "keys": [
+      "movie-1885",
+      "movie-8856",
+      "movie-10495",
+      "movie-11231"
+     ]
+    },
+    {
+     "name": "Cobra Kai",
+     "detail": "Trente ans après",
+     "keys": [
+      "tv-77169"
+     ]
+    },
+    {
+     "name": "Monsieur Han",
+     "detail": "Le remake, puis la rencontre des deux écoles",
+     "keys": [
+      "movie-38575",
+      "movie-1011477"
+     ]
+    }
+   ]
+  },
+  "halloween": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "La saga d’origine",
+     "detail": "Michael Myers et le docteur Loomis",
+     "keys": [
+      "movie-948",
+      "movie-11281",
+      "movie-11357",
+      "movie-11361",
+      "movie-10987"
+     ]
+    },
+    {
+     "name": "Vingt ans après",
+     "detail": "Laurie Strode revient",
+     "keys": [
+      "movie-11675",
+      "movie-11442"
+     ]
+    },
+    {
+     "name": "Rob Zombie",
+     "detail": "Le remake et sa suite",
+     "keys": [
+      "movie-2082",
+      "movie-24150"
+     ]
+    },
+    {
+     "name": "La trilogie de 2018",
+     "detail": "La suite directe du premier film",
+     "keys": [
+      "movie-424139",
+      "movie-610253",
+      "movie-616820"
+     ]
+    },
+    {
+     "name": "Sans Michael Myers",
+     "detail": "Une histoire à part",
+     "keys": [
+      "movie-10676"
+     ]
+    }
+   ]
+  },
+  "saw": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Les jeux de John Kramer",
+     "keys": [
+      "movie-176",
+      "movie-951491",
+      "movie-215",
+      "movie-214"
+     ]
+    },
+    {
+     "name": "Ses héritiers",
+     "keys": [
+      "movie-663",
+      "movie-11917",
+      "movie-22804",
+      "movie-41439"
+     ]
+    },
+    {
+     "name": "Des années plus tard",
+     "keys": [
+      "movie-298250",
+      "movie-602734"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "insidious": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Elise avant les Lambert",
+     "keys": [
+      "movie-280092",
+      "movie-406563"
+     ]
+    },
+    {
+     "name": "La famille Lambert",
+     "keys": [
+      "movie-49018",
+      "movie-91586",
+      "movie-614479"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "american-nightmare": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "La première Purge",
+     "keys": [
+      "movie-442249"
+     ]
+    },
+    {
+     "name": "Une nuit par an",
+     "keys": [
+      "movie-158015",
+      "movie-238636",
+      "movie-316727"
+     ]
+    },
+    {
+     "name": "Sans limites",
+     "keys": [
+      "movie-602223"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "resident-evil": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Alice",
+     "detail": "Les films avec Milla Jovovich",
+     "keys": [
+      "movie-1576",
+      "movie-1577",
+      "movie-7737",
+      "movie-35791",
+      "movie-71679",
+      "movie-173897"
+     ]
+    },
+    {
+     "name": "En animation",
+     "detail": "Leon, Claire et Chris, comme dans les jeux",
+     "keys": [
+      "movie-13648",
+      "movie-133121",
+      "movie-400136",
+      "movie-1083862"
+     ]
+    },
+    {
+     "name": "Nouveaux départs",
+     "detail": "Trois relectures",
+     "keys": [
+      "movie-460458",
+      "tv-108296",
+      "movie-1423191"
+     ]
+    }
+   ]
+  },
+  "conjuring": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Les années 50",
+     "keys": [
+      "movie-439079",
+      "movie-396422",
+      "movie-968051"
+     ]
+    },
+    {
+     "name": "Les années 60 et 70",
+     "keys": [
+      "movie-250546",
+      "movie-138843",
+      "movie-521029",
+      "movie-480414",
+      "movie-259693"
+     ]
+    },
+    {
+     "name": "Les années 80",
+     "keys": [
+      "movie-423108",
+      "movie-1038392"
+     ]
+    }
+   ],
+   "views": [
+    {
+     "name": "Les Warren",
+     "keys": [
+      "movie-138843",
+      "movie-259693",
+      "movie-423108",
+      "movie-1038392"
+     ]
+    },
+    {
+     "name": "Annabelle",
+     "keys": [
+      "movie-396422",
+      "movie-250546",
+      "movie-521029"
+     ]
+    },
+    {
+     "name": "La Nonne",
+     "keys": [
+      "movie-439079",
+      "movie-968051"
+     ]
+    }
+   ]
+  },
+  "scream": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "La saga d’origine",
+     "detail": "Quatre films de Wes Craven",
+     "keys": [
+      "movie-4232",
+      "movie-4233",
+      "movie-4234",
+      "movie-41446"
+     ]
+    },
+    {
+     "name": "Les sœurs Carpenter",
+     "detail": "Une nouvelle génération",
+     "keys": [
+      "movie-646385",
+      "movie-934433"
+     ]
+    },
+    {
+     "name": "Le retour de Sidney",
+     "detail": "Avec Neve Campbell",
+     "keys": [
+      "movie-1159559",
+      "movie-1650066"
+     ]
+    },
+    {
+     "name": "À la télévision",
+     "detail": "Une autre ville, un autre masque",
+     "keys": [
+      "tv-62823"
+     ]
+    }
+   ]
+  },
+  "vendredi-13": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Crystal Lake",
+     "detail": "Les quatre premiers étés",
+     "keys": [
+      "movie-4488",
+      "movie-9725",
+      "movie-9728",
+      "movie-9730"
+     ]
+    },
+    {
+     "name": "Le cauchemar continue",
+     "detail": "De Tommy Jarvis à Manhattan",
+     "keys": [
+      "movie-9731",
+      "movie-10225",
+      "movie-10281",
+      "movie-10283"
+     ]
+    },
+    {
+     "name": "Loin du lac",
+     "detail": "En enfer, dans l’espace et face à Freddy",
+     "keys": [
+      "movie-10285",
+      "movie-11470",
+      "movie-6466"
+     ]
+    },
+    {
+     "name": "Le remake",
+     "detail": "Crystal Lake, trente ans après",
+     "keys": [
+      "movie-13207"
+     ]
+    }
+   ]
+  },
+  "chucky": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Jeu d’enfant",
+     "detail": "Andy et sa poupée",
+     "keys": [
+      "movie-10585",
+      "movie-11186",
+      "movie-11187"
+     ]
+    },
+    {
+     "name": "En famille",
+     "detail": "La fiancée, puis le rejeton",
+     "keys": [
+      "movie-11932",
+      "movie-11249"
+     ]
+    },
+    {
+     "name": "Le retour",
+     "detail": "Nica face à la poupée",
+     "keys": [
+      "movie-167032",
+      "movie-393345"
+     ]
+    },
+    {
+     "name": "La série",
+     "detail": "Chucky à Hackensack",
+     "keys": [
+      "tv-90462"
+     ]
+    }
+   ]
+  },
+  "destination-finale": {
+   "kind": "timeline",
+   "eras": [
+    {
+     "name": "Vol 180",
+     "keys": [
+      "movie-9532"
+     ]
+    },
+    {
+     "name": "La mort suit sa liste",
+     "keys": [
+      "movie-9358",
+      "movie-9286",
+      "movie-19912",
+      "movie-55779"
+     ]
+    },
+    {
+     "name": "Une dette de famille",
+     "keys": [
+      "movie-574475",
+      "movie-1505252"
+     ]
+    }
+   ],
+   "views": []
+  },
+  "evil-dead": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Ash Williams",
+     "detail": "Avec Bruce Campbell",
+     "keys": [
+      "movie-764",
+      "movie-765",
+      "movie-766",
+      "tv-62264"
+     ]
+    },
+    {
+     "name": "La nouvelle génération",
+     "detail": "Sans Ash, avec le même livre",
+     "keys": [
+      "movie-109428",
+      "movie-713704",
+      "movie-1212763",
+      "movie-1280608"
+     ]
+    }
+   ]
+  },
+  "lion-king": {
+   "kind": "eras",
+   "eras": [
+    {
+     "name": "Le dessin animé",
+     "detail": "Simba, puis sa fille Kiara",
+     "keys": [
+      "movie-8587",
+      "movie-9732",
+      "movie-11430"
+     ]
+    },
+    {
+     "name": "La nouvelle version",
+     "detail": "En images de synthèse",
+     "keys": [
+      "movie-420818",
+      "movie-762509"
+     ]
+    }
+   ]
+  },
+  "avatar": {
+   "kind": "chapters",
+   "heading": "Voyages sur Pandora",
+   "chapters": [
+    {
+     "key": "movie-19995",
+     "name": "La forêt",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-76600",
+     "name": "L’océan",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-83533",
+     "name": "Le feu",
+     "mark": "3",
+     "part": null
+    },
+    {
+     "key": "movie-216527",
+     "name": "Quatrième voyage",
+     "mark": "4",
+     "part": null
+    },
+    {
+     "key": "movie-393209",
+     "name": "Cinquième voyage",
+     "mark": "5",
+     "part": null
+    }
+   ],
+   "groups": []
+  },
+  "back-to-the-future": {
+   "kind": "chapters",
+   "heading": "Trois voyages en DeLorean",
+   "chapters": [
+    {
+     "key": "movie-105",
+     "name": "Retour en 1955",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-165",
+     "name": "Destination 2015",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-196",
+     "name": "L’Ouest de 1885",
+     "mark": "3",
+     "part": null
+    }
+   ],
+   "groups": []
+  },
+  "mad-max": {
+   "kind": "chapters",
+   "heading": "La route, dans l’ordre du récit",
+   "chapters": [
+    {
+     "key": "movie-9659",
+     "name": "Avant la chute",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-8810",
+     "name": "La guerre de l’essence",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-9355",
+     "name": "Le dôme",
+     "mark": "3",
+     "part": null
+    },
+    {
+     "key": "movie-786892",
+     "name": "La jeunesse de Furiosa",
+     "mark": "4",
+     "part": null
+    },
+    {
+     "key": "movie-76341",
+     "name": "La Fury Road",
+     "mark": "5",
+     "part": null
+    }
+   ],
+   "groups": []
+  },
+  "pirates": {
+   "kind": "chapters",
+   "heading": "Les aventures de Jack Sparrow",
+   "chapters": [
+    {
+     "key": "movie-22",
+     "name": "Le Black Pearl",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-58",
+     "name": "Le coffre maudit",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-285",
+     "name": "Le bout du monde",
+     "mark": "3",
+     "part": null
+    },
+    {
+     "key": "movie-1865",
+     "name": "La fontaine de jouvence",
+     "mark": "4",
+     "part": null
+    },
+    {
+     "key": "movie-166426",
+     "name": "La vengeance de Salazar",
+     "mark": "5",
+     "part": null
+    }
+   ],
+   "groups": []
+  },
+  "tron": {
+   "kind": "chapters",
+   "heading": "Dans la Grille",
+   "chapters": [
+    {
+     "key": "movie-97",
+     "name": "Kevin Flynn",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-20526",
+     "name": "Son fils Sam",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-533533",
+     "name": "Arès chez les humains",
+     "mark": "3",
+     "part": null
+    }
+   ],
+   "groups": []
+  },
+  "twilight": {
+   "kind": "chapters",
+   "heading": "L’histoire de Bella et Edward",
+   "chapters": [
+    {
+     "key": "movie-8966",
+     "name": "Fascination",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-18239",
+     "name": "Tentation",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-24021",
+     "name": "Hésitation",
+     "mark": "3",
+     "part": null
+    },
+    {
+     "key": "movie-50619",
+     "name": "Révélation, partie 1",
+     "mark": "4",
+     "part": "partie 1"
+    },
+    {
+     "key": "movie-50620",
+     "name": "Révélation, partie 2",
+     "mark": "4",
+     "part": "partie 2"
+    }
+   ],
+   "groups": []
+  },
+  "narnia": {
+   "kind": "chapters",
+   "heading": "Trois voyages à Narnia",
+   "chapters": [
+    {
+     "key": "movie-411",
+     "name": "La sorcière blanche",
+     "mark": "1",
+     "part": null
+    },
+    {
+     "key": "movie-2454",
+     "name": "Le prince Caspian",
+     "mark": "2",
+     "part": null
+    },
+    {
+     "key": "movie-10140",
+     "name": "Le passeur d’aurore",
+     "mark": "3",
+     "part": null
+    }
+   ],
+   "groups": []
+  }
+ }
+}
