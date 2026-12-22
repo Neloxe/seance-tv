@@ -18,10 +18,11 @@ depot=$(sed -nE 's|^https://github.com/([^/]+/[^/]+)/releases/latest/download$|\
 if [ -z "$essai" ]; then
   [ -n "$depot" ] || stop "seance.updates n'est pas renseigné dans gradle.properties"
   gh auth status > /dev/null 2>&1 || stop "GitHub n'est pas connecté : gh auth login"
+  git fetch -q && [ -z "$(git status --porcelain)" ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse '@{u}')" ] || stop "enregistrez et envoyez d'abord vos changements sur GitHub"
 fi
 
 echo "Séance TV $ancienne → $version : tests et construction…"
-# Le numéro n'est retenu qu'une fois la version publiée.
+# Le numéro n'est retenu qu'une fois la publication confirmée.
 ./gradlew :core:test :app:assembleRelease -Pseance.version="$version" ${SEANCE_ESSAI:-} --console=plain -q
 apk=app/build/outputs/apk/release/app-release.apk
 outils=$(ls -d ~/Library/Android/sdk/build-tools/* | tail -1)
@@ -51,8 +52,10 @@ cat "$sortie/tv.json"
 
 read -r -p "Publier Séance TV $version pour tous sur github.com/$depot ? (oui/non) " reponse
 [ "$reponse" = oui ] || stop "rien n'est publié"
+# Le numéro part avant la version : le code public marqué v$version doit se construire en $version.
+sed -i '' "s/^seance.version=.*/seance.version=$version/" gradle.properties
+git commit -qm "Version $version" gradle.properties && git push -q
 gh release create "v$version" "$sortie/$fichier" "$sortie/seance-tv.apk" "$sortie/tv.json" --repo "$depot" --title "Séance TV $version" --notes "$notes" --latest
 # La 1.1 regarde encore l'ancien dépôt : à retirer quand plus aucune télé ne l'utilise.
 if [ "$version" = 1.2 ]; then gh release create "v$version" "$sortie/$fichier" "$sortie/seance-tv.apk" "$sortie/tv.json" --repo Neloxe/seance-releases --title "Séance TV $version" --notes "$notes" --latest; fi
-sed -i '' "s/^seance.version=.*/seance.version=$version/" gradle.properties
 echo "✓ Séance TV $version est publiée"
