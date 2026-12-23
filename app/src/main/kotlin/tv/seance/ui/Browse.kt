@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -48,7 +49,10 @@ import tv.seance.core.SeanceError
 import tv.seance.core.Sort
 import tv.seance.core.Title
 import tv.seance.core.UniverseCard
+import tv.seance.core.UniverseKind
+import tv.seance.core.findUniverses
 import tv.seance.core.normalize
+import tv.seance.core.sortTitle
 import tv.seance.message
 
 private const val PAGE = 60
@@ -128,6 +132,39 @@ fun GridScreen(layer: Layer.Grid) {
     }
 }
 
+/** Toutes les sagas : le nom et le compte de celle qu'on regarde restent lisibles en haut. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SagasScreen() {
+    val shelf = LocalApp.current.library.shelf
+    var known by remember { mutableStateOf<List<UniverseCard>?>(null) }
+    LaunchedEffect(Unit) { known = shelf.read { universes() }.filter { it.kind == UniverseKind.SAGA } }
+    val all = known ?: return Waiting()
+    var byName by remember { mutableStateOf(false) }
+    val sagas = remember(all, byName) { if (byName) all.sortedBy { sortTitle(it.name) } else all }
+    var chosen by remember { mutableStateOf<UniverseCard?>(null) }
+    val density = LocalDensity.current
+    val pinned = remember(density) { Pinned(with(density) { 12.dp.toPx() }) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = EdgeY), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).height(56.dp)) {
+                T(chosen?.name ?: "Toutes les sagas", Type.title, lines = 1)
+                T(chosen?.let(::worldFacts) ?: plural(all.size, "saga"), Type.strong, color = Muted, lines = 1)
+            }
+            Row(Modifier.focusRestorer().focusGroup(), Arrangement.spacedBy(8.dp)) {
+                listOf(false to "Les plus connues", true to "De A à Z").forEach { (value, label) -> Button(label, { byName = value }, lit = byName == value, initial = value == byName, onFocus = { chosen = null }) }
+            }
+        }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides pinned) {
+            // Un autre ordre se lit depuis le début.
+            val grid = remember(byName) { LazyGridState() }
+            LazyVerticalGrid(GridCells.Fixed(4), Modifier.fillMaxSize().padding(top = 16.dp).focusRestorer().focusGroup(), grid, PaddingValues(Edge, 12.dp, Edge, 60.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                items(sagas.size, { sagas[it].key }) { i -> WorldTile(sagas[i], Modifier, false) { chosen = sagas[i] } }
+            }
+        }
+    }
+}
+
 private val KEYS = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 /** Clavier dans l'ordre alphabétique : au plus cinq appuis d'une lettre à l'autre, et les résultats restent visibles. */
@@ -153,8 +190,7 @@ fun SearchScreen() {
     val total = list.total
     var universes by remember { mutableStateOf<List<UniverseCard>>(emptyList()) }
     LaunchedEffect(settled) {
-        val wanted = normalize(settled)
-        universes = if (wanted.length < 2) emptyList() else app.library.shelf.read { universes() }.filter { normalize(it.name).contains(wanted) }.take(3)
+        universes = if (normalize(settled).length < 2) emptyList() else findUniverses(app.library.shelf.read { universes() }, settled).take(3)
     }
 
     Row(
@@ -172,7 +208,7 @@ fun SearchScreen() {
     ) {
         Column(Modifier.width(258.dp).focusRestorer().focusGroup()) {
             Box(Modifier.fillMaxWidth().height(48.dp), Alignment.CenterStart) {
-                T(text.ifEmpty { "Titre d’un film ou d’une série" }, if (text.isEmpty()) Type.body else Type.title, color = if (text.isEmpty()) Muted else Ink, lines = 1)
+                T(text.ifEmpty { "Film, série ou univers" }, if (text.isEmpty()) Type.body else Type.title, color = if (text.isEmpty()) Muted else Ink, lines = 1)
             }
             Box(Modifier.fillMaxWidth().height(2.dp).background(Lamp))
             KEYS.chunked(6).forEachIndexed { r, row ->

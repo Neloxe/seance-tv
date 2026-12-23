@@ -29,6 +29,7 @@ import coil3.compose.AsyncImage
 import tv.seance.Layer
 import tv.seance.core.MediaType
 import tv.seance.core.PlayTarget
+import tv.seance.core.SAGAS
 import tv.seance.core.SeanceError
 import tv.seance.core.Seen
 import tv.seance.core.Title
@@ -92,7 +93,11 @@ fun UniversesScreen() {
                 val others = hub.brands.filter { it.key != featured.card.key }
                 add(Band("marques", "Les grands univers", (listOf(featured.card) + others).map { Cell.World(it) }))
             } ?: add(Band("marques", "Les grands univers", hub.brands.map { Cell.World(it) }))
-            hub.shelves.forEach { (heading, cards) -> add(Band(heading, heading, cards.map { Cell.World(it) })) }
+            hub.shelves.forEach { (heading, cards) ->
+                // En tête : au bout de la rangée, il faudrait la parcourir en entier.
+                val more = if (heading == SAGAS && hub.sagas > cards.size) listOf(Cell.Link("sagas", "Toutes les sagas", detail = plural(hub.sagas, "saga")) { state.push(Layer.Sagas()) }) else emptyList()
+                add(Band(heading, heading, more + cards.map { Cell.World(it) }))
+            }
         }.filter { it.cells.isNotEmpty() }
     }
     key(hub) { Stage(bands) }

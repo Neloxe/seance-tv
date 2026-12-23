@@ -63,7 +63,15 @@ private val SAGA_SUFFIX = Regex("(?i)\\s*(?:[\\-–:]\\s*|\\()?(?:la\\s+)?(?:sag
 /** « Le Parrain - Saga » → « Le Parrain ». */
 fun sagaName(name: String): String = SAGA_SUFFIX.replace(name, "").trim().ifEmpty { name }
 
-fun buildUniverses(owned: List<Member>, franchises: List<Franchise>): List<Group> {
+/** Une saga livrée avec l'app ; `total` : ses films, possédés ou non. */
+class Saga(val popularity: Double, val total: Int)
+
+/** Les sagas les plus connues d'abord. À notoriété proche, une saga complète passe devant une saga entamée. */
+private fun weightOf(group: Group, saga: Saga?): Double =
+    if (saga == null) group.members.first().popularity * 2
+    else saga.popularity * (1 + minOf(1.0, group.members.size.toDouble() / saga.total))
+
+fun buildUniverses(owned: List<Member>, franchises: List<Franchise>, sagasById: Map<Int, Saga> = emptyMap()): List<Group> {
     val sorted = owned.sortedByDescending { it.popularity }
     val byKey = sorted.associateBy { it.key }
     val byCollection = sorted.filter { it.collectionId != null }.groupBy { it.collectionId!! }
@@ -76,7 +84,7 @@ fun buildUniverses(owned: List<Member>, franchises: List<Franchise>): List<Group
     val sagas = byCollection.filterKeys { it !in covered }.map { (id, members) ->
         Group("saga-$id", sagaName(members.first().collectionName ?: ""), UniverseKind.SAGA, null, listOf(id), members)
     }
-    return prepared.filter { it.members.size >= MIN_PREPARED } + sagas.filter { it.members.size >= MIN_SAGA }
+    return prepared.filter { it.members.size >= MIN_PREPARED } + sagas.filter { it.members.size >= MIN_SAGA }.sortedByDescending { weightOf(it, sagasById[it.collections.first()]) }
 }
 
 /** Une image par tuile, sans la répéter quand deux univers partagent des films. */

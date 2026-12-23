@@ -138,7 +138,8 @@ sealed interface UniverseLayout {
     data class Eras(val eras: List<UniverseGroup>) : UniverseLayout
 }
 
-data class UniverseHub(val featured: Universe?, val brands: List<UniverseCard>, val shelves: List<Pair<String, List<UniverseCard>>>)
+/** `sagas` : combien il y en a en tout, car leur rangée ne montre que les premières. */
+data class UniverseHub(val featured: Universe?, val brands: List<UniverseCard>, val shelves: List<Pair<String, List<UniverseCard>>>, val sagas: Int = 0)
 
 enum class Seen { SEEN, STARTED }
 

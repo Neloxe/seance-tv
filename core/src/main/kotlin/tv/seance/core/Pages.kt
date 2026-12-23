@@ -126,17 +126,29 @@ private val THEMES = listOf(
 )
 /** Univers en cours parmi lesquels tourne celui du jour. */
 private const val FOLLOWED = 3
+/** Sagas de la rangée ; les autres ont leur page. */
+private const val SAGA_ROW = 24
+const val SAGAS = "Sagas"
 
 suspend fun composeUniverses(shelf: Shelf, now: LocalDate = today()): UniverseHub {
     val cards = shelf.read { universes() }
     val followed = shelf.read { watched().take(8).flatMap { universesOf(it.key) }.filter { it.seen < it.count }.map { it.key }.distinct().take(FOLLOWED) }
     val pool = followed.ifEmpty { cards.filter { it.look != null && it.backdrop != null && it.count > 2 }.map { it.key } }
-    val shelves = THEMES.map { theme -> theme to cards.filter { it.look?.theme == theme } } + ("Sagas" to cards.filter { it.kind == UniverseKind.SAGA })
+    val sagas = cards.filter { it.kind == UniverseKind.SAGA }
+    val shelves = THEMES.map { theme -> theme to cards.filter { it.look?.theme == theme } } + (SAGAS to sagas.take(SAGA_ROW))
     return UniverseHub(
         featured = pool.getOrNull(if (pool.isEmpty()) 0 else Math.floorMod(now.number, pool.size))?.let { shelf.universe(it) },
         brands = cards.filter { it.look != null && it.look.theme == null },
-        shelves = shelves.filter { it.second.isNotEmpty() }
+        shelves = shelves.filter { it.second.isNotEmpty() },
+        sagas = sagas.size
     )
+}
+
+/** Univers dont le nom contient tous les mots cherchés ; ceux qui commencent ainsi d'abord. */
+fun findUniverses(cards: List<UniverseCard>, search: String): List<UniverseCard> {
+    val wanted = normalize(search)
+    val words = wanted.split(' ').filter { it.isNotEmpty() }
+    return cards.map { it to normalize(it.name) }.filter { (_, name) -> words.all { it in name } }.sortedByDescending { it.second.startsWith(wanted) }.map { it.first }
 }
 
 /** Complète un univers avec les titres que la bibliothèque n'a pas. Sans TMDB, il s'affiche avec les seuls titres possédés. */

@@ -711,7 +711,8 @@ class Store(path: String) {
         ) {
             Member("${it.text("type")}-${it.int("tmdb_id")}", if (it.has("collection_id")) it.int("collection_id") else null, it.textOrNull("collection_name"), it.double("popularity"), it.textOrNull("backdrop"))
         }
-        buildUniverses(members, FRANCHISES)
+        val sagas = all("SELECT s.id, s.popularity, COUNT(*) AS n FROM saga_films f JOIN sagas s ON s.id = f.saga_id GROUP BY s.id") { it.int("id") to Saga(it.double("popularity"), it.int("n")) }.toMap()
+        buildUniverses(members, FRANCHISES, sagas)
     }.also { groups = it }
 
     /** Où en sont les titres commencés. Une série est vue quand tous ses épisodes connus le sont. */

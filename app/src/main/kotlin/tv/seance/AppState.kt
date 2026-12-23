@@ -43,6 +43,7 @@ sealed class Layer {
 
     class Sheet(val title: Title) : Layer()
     class Universe(val card: UniverseCard) : Layer()
+    class Sagas : Layer()
     class Grid(val type: MediaType, val genre: Int?, val name: String) : Layer()
     class Play(val target: PlayTarget, val version: String?) : Layer()
     class Trailer(val key: String) : Layer()

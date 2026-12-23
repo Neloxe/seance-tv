@@ -79,6 +79,15 @@ class PagesTest {
         assertTrue("movie-1" !in keys)
     }
 
+    @Test fun `classe les sagas par notoriété, et trouve un univers par son nom`() {
+        fun films(saga: Int, count: Int) = (1..count).map { Member("movie-${saga * 100 + it}", saga, "Saga $saga", 1.0, null) }
+        val known = mapOf(1 to Saga(5.0, 3), 2 to Saga(50.0, 3), 3 to Saga(48.0, 12), 4 to Saga(48.0, 4))
+        assertEquals(listOf(2, 4, 3, 1), buildUniverses((1..4).flatMap { films(it, 3) }, emptyList(), known).map { it.collections.single() })
+        val cards = listOf("Les Évadés", "Évadés du bagne", "Autre").mapIndexed { i, name -> UniverseCard("u$i", name, UniverseKind.SAGA, 3, null, listOf(i), null, 0) }
+        assertEquals(listOf("Évadés du bagne", "Les Évadés"), findUniverses(cards, "evades").map { it.name })
+        assertEquals(listOf("Évadés du bagne"), findUniverses(cards, "bagne évadés").map { it.name })
+    }
+
     @Test fun `un univers montre ce qui lui manque`() = runBlocking {
         val franchise = FRANCHISES.first { f -> f.titles.orEmpty().count { it.startsWith("movie-") } >= 3 }
         val ids = franchise.titles.orEmpty().filter { it.startsWith("movie-") }.map { it.substringAfter('-').toInt() }.distinct()

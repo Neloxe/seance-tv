@@ -102,7 +102,11 @@ sealed interface Cell {
     class World(val card: UniverseCard, val caption: String? = null) : Cell {
         override val key get() = card.key
     }
-    class Link(override val key: String, val label: String, val primary: Boolean = false, val onClick: () -> Unit) : Cell
+    class Link(
+        override val key: String, val label: String, val primary: Boolean = false,
+        /** Ce que contient la page ouverte ; le haut de l'écran l'annonce alors. */
+        val detail: String? = null, val onClick: () -> Unit
+    ) : Cell
 }
 
 class Band(val id: String, val heading: String, val cells: List<Cell>)
@@ -113,11 +117,12 @@ private fun shownBy(cell: Cell): Shown? = when (cell) {
     is Cell.Wide -> Shown.OfTitle(cell.title, cell.reason)
     is Cell.World -> Shown.OfWorld(cell.card)
     is Cell.Panel -> Shown.OfTitle(cell.title, cell.reason)
-    is Cell.Link -> null
+    is Cell.Link -> cell.detail?.let { Shown.OfPage(cell.label, it) }
 }
 
 private sealed interface Shown {
     data class OfTitle(val title: Title, val reason: String?) : Shown
+    data class OfPage(val name: String, val detail: String) : Shown
     data class OfWorld(val card: UniverseCard, val summary: String? = null) : Shown
 }
 
@@ -214,7 +219,7 @@ fun Stage(
         val image = when (val s = now?.first) {
             is Shown.OfTitle -> s.title.backdrop
             is Shown.OfWorld -> s.card.backdrop
-            null -> null
+            is Shown.OfPage, null -> null
         }
         Backdrop(image, Modifier.width(640.dp).height(360.dp), trailer) { trailer = null }
         Aura(skin, Modifier.fillMaxWidth().height(360.dp))
@@ -226,6 +231,10 @@ fun Stage(
                         TitleLogo(what.title.title, details?.logo)
                         T(facts(what.title, details), Type.strong.copy(fontSize = Type.small.fontSize), Modifier.padding(top = 10.dp), lines = 1)
                         T(what.title.overview, Type.body, Modifier.padding(top = 6.dp).heightIn(min = 63.dp), Muted, 3)
+                    }
+                    is Shown.OfPage -> {
+                        T(what.name, Type.hero, lines = 2)
+                        T(what.detail, Type.strong, Modifier.padding(top = 12.dp), lines = 1)
                     }
                     is Shown.OfWorld -> {
                         WorldTitle(what.card, 92)

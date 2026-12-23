@@ -107,6 +107,7 @@ private fun Levels(app: SeanceApp, free: Boolean) {
                 when (layer) {
                     is Layer.Sheet -> SheetScreen(layer.title)
                     is Layer.Universe -> UniverseScreen(layer.card)
+                    is Layer.Sagas -> SagasScreen()
                     is Layer.Grid -> GridScreen(layer)
                     is Layer.Play -> PlayerScreen(layer)
                     is Layer.Trailer -> TrailerScreen(layer.key)
