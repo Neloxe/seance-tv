@@ -247,12 +247,13 @@ fun SettingsScreen() {
                 }
             }
             item {
-                Group("Films et séries") {
-                    val (given, own) = s.sources.partition { member && it.id in home.managed }
+                val (given, own) = s.sources.partition { member && it.id in home.managed }
+                // Un membre reçoit des films et des séries ; les sources ne parlent qu'à qui les gère.
+                Group(if (given.isNotEmpty()) "Films et séries" else "Sources") {
                     if (given.isNotEmpty()) Choice(formatSize(s.size), { given.forEach { state.refresh(it.id) } }, "Relus tous les jours. OK pour les actualiser.", icon = Icon.LAYERS)
                     own.forEachIndexed { i, source ->
                         val count = formatSize(sizes[source.id] ?: TitleCount(source.movies, source.series))
-                        Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count, ${if (source.id in home.managed) "fournie par le foyer" else "relue tous les jours"}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled)
+                        Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count${if (source.id in home.managed) ", dans tout le foyer" else ""}\nMise à jour le ${formatMoment(source.importedAt)}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled)
                     }
                     Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
                     val review = (s.counts[MatchStatus.REVIEW] ?: 0) + (s.counts[MatchStatus.NONE] ?: 0)

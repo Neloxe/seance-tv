@@ -333,8 +333,8 @@ fun HouseholdScreen() {
                     Choice(if (waiting) "Pas encore de films ni de séries" else size?.let { formatSize(it) } ?: "Films et séries", { app.scope.launch { app.foyer.refresh(true) } },
                         if (waiting) (if (status.admin) "Ajoutez-les depuis les réglages" else "Ils arriveront ici tout seuls") else status.syncedAt?.let { "À jour, vérifié le ${formatMoment(it)}. OK pour actualiser." } ?: "Vérification…",
                         icon = Icon.LAYERS, initial = status.requests.isEmpty())
-                    if (status.admin) status.failed.forEach { (name, failure) -> Fact(name, "Pas encore reçue ici. ${message(failure)}") }
-                    else if (status.failed.isNotEmpty()) Fact("Une partie n’est pas encore arrivée", message(status.failed.first().second))
+                    if (status.admin) status.failed.forEach { (name, failure) -> Fact(name, "Pas encore reçue ici. ${message(failure)}", Icon.LAYERS) }
+                    else if (status.failed.isNotEmpty()) Fact("Une partie n’est pas encore arrivée", message(status.failed.first().second), Icon.LAYERS)
                 }
             }
             if (status.admin) item("personnes") {
@@ -345,7 +345,7 @@ fun HouseholdScreen() {
             } else item {
                 Group("Vos appareils, ${status.devices.size} sur ${status.limit}") {
                     status.devices.forEach { d ->
-                        if (d.here) Fact(named(d), "Cette télé") else key(d.id) { Choice(named(d), { panel = Pane.Device(d) }, "Vu le ${formatMoment(d.seen)}", icon = Icon.TRAILER) }
+                        if (d.here) Fact(named(d), "Cette télé", Icon.TRAILER) else key(d.id) { Choice(named(d), { panel = Pane.Device(d) }, "Vu le ${formatMoment(d.seen)}", icon = Icon.TRAILER) }
                     }
                 }
             }
@@ -362,10 +362,14 @@ fun HouseholdScreen() {
 
 /** À lire seulement. La télécommande s'y arrête quand même, sinon une longue liste ne défilerait pas. */
 @Composable
-private fun Fact(title: String, detail: String) = Tile({}, Modifier.fillMaxWidth(), corner = 10.dp, ring = Color.Transparent) { focused ->
-    Column(Modifier.fillMaxWidth().background(if (focused) Panel else Color.Transparent).padding(horizontal = 14.dp, vertical = 9.dp)) {
-        T(title, Type.strong, lines = 1)
-        T(detail, Type.small, color = Muted)
+private fun Fact(title: String, detail: String, icon: Icon) = Tile({}, Modifier.fillMaxWidth().padding(vertical = 4.dp), corner = 10.dp, ring = Color.Transparent) { focused ->
+    // Mêmes marges que « Choice » : les lignes se suivent dans une même liste.
+    Row(Modifier.fillMaxWidth().background(if (focused) Panel else Color.Transparent).padding(14.dp, 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Glyph(icon, 20.dp, Ink)
+        Column {
+            T(title, Type.strong, lines = 1)
+            T(detail, Type.small, color = Muted)
+        }
     }
 }
 
@@ -453,7 +457,7 @@ private fun MemberPanel(member: HomeMember, close: () -> Unit, act: (String, sus
             }
             LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)) {
                 itemsIndexed(member.devices, { _, d -> d.id }) { _, d ->
-                    if (d.here) Fact(named(d), "Cette télé")
+                    if (d.here) Fact(named(d), "Cette télé", Icon.TRAILER)
                     else Choice("Déconnecter ${named(d)}", { app.state.attempt { app.foyer.disconnect(d.id) } }, "Vu le ${formatMoment(d.seen)}", icon = Icon.CLOSE)
                 }
                 if (!member.admin) item { Choice("Retirer l’accès", { sure = true }, icon = Icon.CLOSE) }
