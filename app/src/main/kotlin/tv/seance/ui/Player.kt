@@ -2,9 +2,6 @@
 
 package tv.seance.ui
 
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.style.TextAlign
 import android.app.Activity
 import android.view.KeyEvent
 import android.view.SurfaceView
@@ -27,8 +24,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -41,26 +40,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -76,6 +81,7 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import tv.seance.Layer
@@ -84,8 +90,8 @@ import tv.seance.core.Failure
 import tv.seance.core.MediaType
 import tv.seance.core.PlayInfo
 import tv.seance.core.PlayTarget
-import tv.seance.core.SeanceError
 import tv.seance.core.RawTrack
+import tv.seance.core.SeanceError
 import tv.seance.core.SourceClient
 import tv.seance.core.Wish
 import tv.seance.core.lack
@@ -95,7 +101,6 @@ import tv.seance.core.presume
 import tv.seance.core.trackLanguage
 import tv.seance.core.wishFor
 import tv.seance.message
-import java.util.concurrent.TimeUnit
 
 private const val HIDE_AFTER = 4500L
 private const val SAVE_EVERY = 10_000L
@@ -190,7 +195,7 @@ fun PlayerScreen(layer: Layer.Play) {
     var misses by remember { mutableIntStateOf(0) }
     var since by remember { mutableLongStateOf(0) }
     var searched by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
+    var notes by remember { mutableStateOf(emptyList<String>()) }
     /** Une langue choisie dans le volet vaut pour les épisodes suivants. */
     var own by remember { mutableStateOf(false) }
     var resumeAt by remember { mutableLongStateOf(0) }
@@ -232,7 +237,7 @@ fun PlayerScreen(layer: Layer.Play) {
         relays = 0
         misses = 0
         searched = false
-        note = null
+        notes = emptyList()
         resumeAt = 0
         target = next
     }
@@ -267,7 +272,7 @@ fun PlayerScreen(layer: Layer.Play) {
                 val sizes = all.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).map(g::getTrackFormat) }
                 // Un flux adaptatif propose plusieurs tailles : la plus grande compte.
                 val warning = app.library.look(current, sizes.maxOfOrNull { it.width } ?: 0, sizes.maxOfOrNull { it.height } ?: 0)
-                note = warning?.note
+                notes = listOfNotNull(warning?.label)
                 if (own) return
                 val wish = current.wish ?: wishFor(app.settings.audio, null)
                 val missing = lack(found, wish)
@@ -281,7 +286,7 @@ fun PlayerScreen(layer: Layer.Play) {
                 // Le son n'est pas celui qu'on voulait : les sous-titres aident, puis l'avertissement les annonce.
                 if (heard != null) player.prefer(wish, false)
                 // Une version choisie à la main n'est pas une surprise.
-                if (current.wish != null) note = listOfNotNull(warning?.note, missingText(wish.choice, heard)).joinToString("\n")
+                if (current.wish != null) notes = listOfNotNull(warning?.label, missingText(wish.choice, heard))
             }
             override fun onCues(group: CueGroup) { cues = group }
             override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
@@ -354,7 +359,7 @@ fun PlayerScreen(layer: Layer.Play) {
             info = found
             version = found.version
             searched = false
-            note = null
+            notes = emptyList()
             if (!own) player.prefer(found.wish ?: wishFor(app.settings.audio, null), true)
             val item = MediaItem.Builder().setUri(found.url).setMediaMetadata(MediaMetadata.Builder().setTitle(found.title).setSubtitle(found.label).build()).build()
             player.setMediaItem(item, if (resumeAt > 0) resumeAt else (found.start * 1000).toLong())
@@ -385,10 +390,10 @@ fun PlayerScreen(layer: Layer.Play) {
             shown = false
         }
     }
-    LaunchedEffect(note, rendered) {
-        if (note == null || !rendered) return@LaunchedEffect
+    LaunchedEffect(notes, rendered) {
+        if (notes.isEmpty() || !rendered) return@LaunchedEffect
         delay(NOTE_FOR)
-        note = null
+        notes = emptyList()
     }
     LaunchedEffect(seeking) {
         val to = seeking ?: return@LaunchedEffect
@@ -472,10 +477,21 @@ fun PlayerScreen(layer: Layer.Play) {
                 onNext = current.next?.let { next -> { go(target.copy(season = next.season, episode = next.episode)) } }
             )
         }
-        AnimatedVisibility(note != null && rendered && error == null && !ended && !panel, Modifier.align(Alignment.TopCenter).padding(top = EdgeY + 8.dp), fadeIn(), fadeOut()) {
-            val text = remember { note }
-            val subtitled = '\n' in text.orEmpty() && chosen(tracks, C.TRACK_TYPE_TEXT) != null
-            T((text ?: "").let { if (subtitled) it.removeSuffix(".") + ", avec des sous-titres." else it }, Type.body, Modifier.widthIn(max = 560.dp).background(Night.copy(alpha = 0.92f), RoundedCornerShape(10.dp)).padding(18.dp, 12.dp), align = TextAlign.Center)
+        AnimatedVisibility(notes.isNotEmpty() && rendered && error == null && !ended && !panel, Modifier.align(Alignment.TopEnd), fadeIn(), fadeOut()) {
+            val lines = remember { notes }
+            // Pas de cadre : un voile dans le coin suffit à lire sur une image claire.
+            Column(
+                Modifier.drawBehind {
+                    scale(1f, size.height / size.width, Offset(size.width, 0f)) {
+                        drawRect(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.72f), 0.45f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent, center = Offset(size.width, 0f), radius = size.width), size = Size(size.width, size.width))
+                    }
+                }.padding(120.dp, EdgeY, Edge, 60.dp),
+                Arrangement.spacedBy(6.dp), Alignment.End
+            ) {
+                // La langue manquante tient sur deux lignes : les sous-titres s'y ajoutent.
+                val subtitled = chosen(tracks, C.TRACK_TYPE_TEXT) != null
+                for (line in lines) StateMark(Mark(if (subtitled && '\n' in line) line.removeSuffix(".") + ", avec des sous-titres." else line, true), Modifier.widthIn(max = 440.dp), lines = 4, style = Type.strong.copy(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 8f)))
+            }
         }
         if (panel) {
             CompositionLocalProvider(LocalMemory provides remember { Memory() }) {

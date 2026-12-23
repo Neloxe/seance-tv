@@ -42,18 +42,19 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tv.seance.AppState
 import tv.seance.Layer
-import tv.seance.core.Picture
 import tv.seance.core.Episode
 import tv.seance.core.EpisodeList
 import tv.seance.core.HomeState
 import tv.seance.core.MediaType
 import tv.seance.core.Opinion
+import tv.seance.core.Picture
 import tv.seance.core.PlayTarget
 import tv.seance.core.Progress
 import tv.seance.core.SeanceError
@@ -263,9 +264,9 @@ class Mark(val text: String, val soon: Boolean)
 
 /** `lit` : posé sur le fond clair d'une ligne choisie. */
 @Composable
-private fun StateMark(mark: Mark, modifier: Modifier = Modifier, lit: Boolean = false) = Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    Box(Modifier.size(7.dp).background(if (!mark.soon) Color(if (lit) 0xFFC8332A else 0xFFFF6557) else Color(if (lit) 0xFFB88400 else 0xFFF7D154), CircleShape))
-    T(mark.text, Type.small, color = if (lit) Night else Ink, lines = 1)
+internal fun StateMark(mark: Mark, modifier: Modifier = Modifier, lit: Boolean = false, lines: Int = 1, style: TextStyle = Type.small) = Row(modifier, Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.padding(top = (style.lineHeight.value / 2 - 3.5f).dp).size(7.dp).background(if (!mark.soon) Color(if (lit) 0xFFC8332A else 0xFFFF6557) else Color(if (lit) 0xFFB88400 else 0xFFF7D154), CircleShape))
+    T(mark.text, style, color = if (lit) Night else Ink, lines = lines)
 }
 
 /** Ligne d'un volet. */

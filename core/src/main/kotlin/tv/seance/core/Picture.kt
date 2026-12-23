@@ -3,10 +3,10 @@ package tv.seance.core
 import kotlin.math.abs
 
 /** Défaut d'image : CAM, filmé dans une salle ; DOUBT, rien ne le dit mais le film n'est sorti qu'au cinéma ; LOW, nettement sous la HD. */
-enum class Picture(val label: String, val note: String) {
-    CAM("Filmé en salle", "Cette version a été filmée dans une salle de cinéma."),
-    DOUBT("Sans doute filmé en salle", "Ce film n’est sorti qu’au cinéma : l’image est sans doute filmée en salle."),
-    LOW("Basse qualité", "Image en basse qualité.")
+enum class Picture(val label: String) {
+    CAM("Filmé en salle"),
+    DOUBT("Sans doute filmé en salle"),
+    LOW("Basse qualité")
 }
 
 /** Sans équivoque, où que ce soit dans le nom. */
