@@ -239,7 +239,7 @@ fun SettingsScreen() {
     fun notice(source: SourceInfo) = noticeOf(source.importedAt, checkups[source.id])
     val open = { state.push(Layer.Home()) }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), rememberPageList(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
             item { T("Réglages", Type.hero, Modifier.padding(start = 14.dp, bottom = 20.dp)) }
             if (due) item { Group("Mise à jour") { UpdateChoice(true) } }
             if (toSolve) item {
@@ -497,7 +497,7 @@ fun ReviewScreen() {
     LaunchedEffect(active) { if (active) entries = app.library.shelf.read { entries(MatchStatus.REVIEW, 200) + entries(MatchStatus.NONE, 200) } }
     val list = entries ?: return Waiting()
     if (list.isEmpty()) return Message(Scenes.nothing, "Tout est vérifié", "Aucun titre n’attend votre avis.", "Retour") { state.pop() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Edge, EdgeY, Edge, 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), rememberPageList(), contentPadding = PaddingValues(Edge, EdgeY, Edge, 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             T("Titres à vérifier", Type.title)
             T("À gauche, le nom donné par votre fournisseur ; à droite, la fiche proposée.", color = Muted)

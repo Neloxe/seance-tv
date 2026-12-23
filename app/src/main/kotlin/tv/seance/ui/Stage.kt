@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -208,9 +207,8 @@ fun Stage(
         trailer = key
     }
 
-    val list = rememberLazyListState()
+    val list = rememberPageList()
     val memory = LocalMemory.current
-    LaunchedEffect(memory.lost) { if (memory.lost > 0) list.scrollToItem(0) }
     val nearEnd by remember(bands.size) { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= bands.size - 3 } }
     LaunchedEffect(nearEnd, bands.size) { if (nearEnd) onEnd() }
 

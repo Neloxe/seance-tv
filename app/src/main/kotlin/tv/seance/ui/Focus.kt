@@ -8,6 +8,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -99,6 +101,15 @@ class Memory {
         }
         return false
     }
+}
+
+/** Position d'une page qui défile. Elle remonte quand son premier élément doit prendre la main : hors de l'écran, il n'existe pas et le menu resterait ouvert. */
+@Composable
+fun rememberPageList(): LazyListState {
+    val list = rememberLazyListState()
+    val memory = LocalMemory.current
+    LaunchedEffect(memory.lost) { if (memory.lost > 0) list.scrollToItem(0) }
+    return list
 }
 
 val LocalMemory = compositionLocalOf { Memory() }

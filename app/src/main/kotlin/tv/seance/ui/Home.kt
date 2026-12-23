@@ -312,7 +312,7 @@ fun HouseholdScreen() {
     LaunchedEffect(status.managed, library?.revision, library?.activity) { size = app.library.shelf.read { size(status.managed) } }
     var panel by remember { mutableStateOf<Pane?>(null) }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), rememberPageList(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
             item {
                 Column(Modifier.widthIn(max = 640.dp).padding(start = 14.dp, bottom = 22.dp)) {
                     T("Mon foyer", Type.hero)
