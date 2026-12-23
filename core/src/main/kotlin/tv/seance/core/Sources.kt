@@ -53,6 +53,8 @@ private const val BOM = "\uFEFF"
 private val BLANK = setOf(0x20, 0x09, 0x0A, 0x0D, 0xEF, 0xBB, 0xBF)
 /** Avant de redemander une liste arrivée coupée. */
 private const val AGAIN = 2000L
+/** Avant de redemander à un serveur qui a répondu par une erreur. */
+private const val BUSY_SERVER = 4000L
 /** Sans elles, on lit quand même. */
 private const val CATEGORIES_PATIENCE = 20_000L
 
@@ -180,10 +182,10 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
     /** Nom sous lequel chaque serveur nous répond, une fois trouvé. */
     private val names = ConcurrentHashMap<String, String>()
 
-    /** Certains fournisseurs n'acceptent que les lecteurs connus, d'autres les refusent : un refus se retente sous l'autre nom, celui du Mac. */
+    /** La même demande que le Mac d'abord : un serveur peut bloquer quelque temps qui se présente mal. Certains, à l'inverse, n'acceptent que les lecteurs connus. */
     private fun open(url: HttpUrl): Response {
-        fun ask(name: String) = http.newCall(Request.Builder().url(url).header("User-Agent", name).header("Accept", "*/*").header("Accept-Language", "*").build()).execute()
-        val usual = names[url.host] ?: USER_AGENT
+        fun ask(name: String) = http.newCall(Request.Builder().url(url).header("User-Agent", name).header("Accept", "*/*").header("Accept-Language", "*").header("Sec-Fetch-Mode", "cors").build()).execute()
+        val usual = names[url.host] ?: PLAIN_AGENT
         val other = if (usual == USER_AGENT) PLAIN_AGENT else USER_AGENT
         val first = runCatching { ask(usual) }
         val trouble = first.exceptionOrNull()
@@ -200,11 +202,27 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
         return first.getOrThrow()
     }
 
+    private fun detailOf(code: Int, url: HttpUrl): String = listOfNotNull("erreur $code", when (url.queryParameter("action")) {
+        null -> if (url.encodedPath.endsWith("player_api.php")) "à la connexion" else null
+        "get_vod_streams" -> "sur les films"
+        "get_series" -> "sur les séries"
+        else -> null
+    }).joinToString(" ")
+
+    /** Un serveur chargé se reprend souvent en quelques secondes. */
+    private suspend fun <T> twice(action: suspend () -> T): T = try {
+        action()
+    } catch (failure: SeanceError) {
+        if (failure.failure != Failure.SOURCE_REFUSING) throw failure
+        delay(BUSY_SERVER)
+        action()
+    }
+
     private suspend fun <T> read(url: HttpUrl, limit: Long, action: (InputStream) -> T): T = withContext(Dispatchers.IO) {
         try {
             open(url).use { response ->
                 if (response.code == 401 || response.code == 403) throw SeanceError(Failure.SOURCE_AUTH)
-                if (!response.isSuccessful) throw SeanceError(Failure.SOURCE_REFUSING)
+                if (!response.isSuccessful) throw SeanceError(Failure.SOURCE_REFUSING, detail = detailOf(response.code, url))
                 action(Capped(response.body!!.byteStream(), limit))
             }
         } catch (error: IOException) {
@@ -326,7 +344,7 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
         val items = when (input) {
             is SourceInput.M3u -> m3u(input) { parseM3u(it, onCount) }
             is SourceInput.Xtream -> {
-                check(input)
+                twice { check(input) }
                 ArrayList<ImportedItem>().also { found ->
                     val collect = { type: MediaType, idField: String, categories: Map<String, String> ->
                         { row: JsonObject ->
@@ -351,7 +369,7 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
                     suspend fun list(action: String, use: (JsonObject) -> Unit) {
                         val before = found.size
                         try {
-                            each(input, action, use)
+                            twice { each(input, action, use) }
                         } catch (failure: SeanceError) {
                             if (failure.failure != Failure.SOURCE_PARTIAL) throw failure
                             found.subList(before, found.size).clear()

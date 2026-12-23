@@ -17,7 +17,7 @@ enum class Failure {
     HOME_OFFLINE, HOME_OUTDATED, HOME_WAIT, HOME_EMAIL, HOME_CODE, HOME_EXPIRED, HOME_REMOVED, HOME_FULL, HOME_UNINVITED
 }
 
-class SeanceError(val failure: Failure, cause: Throwable? = null, /** Précise un refus de lecture. */ val account: Account? = null) : Exception(failure.name, cause)
+class SeanceError(val failure: Failure, cause: Throwable? = null, /** Précise un refus de lecture. */ val account: Account? = null, /** Réponse exacte du fournisseur, sans adresse ni identifiant. */ val detail: String? = null) : Exception(failure.name, cause)
 
 enum class AccountState { ACTIVE, EXPIRED, REFUSED }
 

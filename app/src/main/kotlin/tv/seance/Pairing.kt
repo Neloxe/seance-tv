@@ -198,9 +198,12 @@ fun message(error: SeanceError): String {
     return when {
         error.failure == Failure.STREAM_LIMIT && account?.max != null -> "${if (account.max == 1) "La seule lecture permise" else "Les ${account.max} lectures permises"} par votre abonnement ${if (account.max == 1) "semble déjà utilisée" else "semblent déjà utilisées"}. Arrêtez l’autre écran, ou essayez quand même."
         error.failure == Failure.ACCOUNT_EXPIRED && account?.expires != null -> "Votre abonnement a expiré le ${tv.seance.ui.formatDay(account.expires!!)}. Renouvelez-le chez votre fournisseur."
-        else -> message(error.failure)
+        else -> message(error.failure, error.detail)
     }
 }
+
+/** `detail` : la réponse exacte du fournisseur, à citer pour chercher la cause. */
+fun message(failure: Failure, detail: String?): String = (detail?.let { it.replaceFirstChar(Char::uppercase) + ". " } ?: "") + message(failure)
 
 fun message(failure: Failure): String = when (failure) {
     Failure.INVALID_KEY -> "TMDB refuse cette clé. Vérifiez-la sur themoviedb.org."
@@ -211,7 +214,7 @@ fun message(failure: Failure): String = when (failure) {
     Failure.SOURCE_UNREACHABLE -> "Le fournisseur ne répond pas. Vérifiez l’adresse."
     Failure.SOURCE_ADDRESS -> "Cette télé ne trouve pas l’adresse du fournisseur. Vérifiez-la, puis la connexion de la télé."
     Failure.SOURCE_UNSAFE -> "Cette télé ne peut pas ouvrir une connexion sûre avec le fournisseur. Vérifiez la date et l’heure de la télé."
-    Failure.SOURCE_REFUSING -> "Le fournisseur répond, mais ne donne pas sa liste. Réessayez plus tard."
+    Failure.SOURCE_REFUSING -> "Le fournisseur répond, mais ne donne pas sa liste."
     Failure.SOURCE_INVALID -> "Cette adresse ne mène pas à un abonnement."
     Failure.SOURCE_EMPTY -> "Cette source ne contient ni film ni série."
     Failure.BUSY -> "Un import est déjà en cours."

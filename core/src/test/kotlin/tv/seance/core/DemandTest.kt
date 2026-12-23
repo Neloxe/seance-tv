@@ -168,6 +168,27 @@ class DemandTest {
             assertEquals(AccountState.ACTIVE, client.checkup(input, 5000).account?.state)
             server.stop(0)
         }
+        // Une panne passagère se retente ; une panne qui dure dit son code et ce qui était demandé.
+        for ((failures, expected) in listOf(1 to null, 99 to "erreur 503 sur les films")) {
+            var left = failures
+            val asked = Collections.synchronizedList(mutableListOf<String>())
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+                createContext("/") { exchange ->
+                    asked += exchange.requestHeaders.getFirst("User-Agent")
+                    val list = "get_vod_streams" in exchange.requestURI.query
+                    val down = list && asked.last() == "node" && left-- > 0 || list && asked.last() != "node"
+                    val bytes = (if (list) """[{"stream_id":1,"name":"Dune (2021)"}]""" else if ("action" in exchange.requestURI.query) "[]" else """{"user_info":{"auth":1}}""").toByteArray()
+                    exchange.sendResponseHeaders(if (down) 503 else 200, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
+                start()
+            }
+            val outcome = runCatching { SourceClient().import(SourceInput.Xtream("http://127.0.0.1:${server.address.port}", "u", "p")) {} }
+            server.stop(0)
+            assertEquals("node", asked.first())
+            assertEquals(expected, (outcome.exceptionOrNull() as? SeanceError)?.detail)
+            if (expected == null) assertEquals(1, outcome.getOrThrow().size)
+        }
         val lost = assertFailsWith<SeanceError> { SourceClient().check(SourceInput.Xtream("http://introuvable.invalid", "u", "p")) }
         assertEquals(Failure.SOURCE_ADDRESS, lost.failure)
     }

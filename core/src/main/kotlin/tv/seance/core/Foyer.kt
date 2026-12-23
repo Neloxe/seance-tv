@@ -229,7 +229,7 @@ data class HomeMember(val email: String, val limit: Int, val admin: Boolean, val
 data class HomeRequest(val email: String, val at: Long)
 
 /** `missing` : absente de cette télé ; sinon, déjà là mais pas remise à jour. Deux sources peuvent porter le même nom. */
-data class Unreceived(val name: String, val failure: Failure, val missing: Boolean)
+data class Unreceived(val name: String, val failure: Failure, val missing: Boolean, val detail: String? = null)
 
 data class HomeStatus(
     val state: HomeState = HomeState.OFF,
@@ -290,7 +290,7 @@ class Foyer(url: String, key: String, http: OkHttpClient, private val host: Home
         /** Identifiant dans l'espace des sources qui y sont écrites autrement qu'ici. */
         val alias: Map<String, String> = emptyMap()
     )
-    private class Broken(val name: String, val failure: Failure, val missing: Boolean, val at: Long)
+    private class Broken(val name: String, val failure: Failure, val missing: Boolean, val at: Long, val detail: String? = null)
 
     private val service = url.trimEnd('/').takeIf { it.isNotEmpty() }?.let {
         require(trial || it.toHttpUrlOrNull()?.isHttps == true) { "Le service du foyer doit être en HTTPS." }
@@ -336,7 +336,7 @@ class Foyer(url: String, key: String, http: OkHttpClient, private val host: Home
                 else -> HomeState.FULL
             },
             email = mine?.email ?: "", admin = mine?.admin ?: false, error = error, busy = running != null,
-            failed = failed.values.map { Unreceived(it.name, it.failure, it.missing) }
+            failed = failed.values.map { Unreceived(it.name, it.failure, it.missing, it.detail) }
         )
     }
 
@@ -460,7 +460,7 @@ class Foyer(url: String, key: String, http: OkHttpClient, private val host: Home
             } catch (failure: SeanceError) {
                 // Un import en cours : on repassera, ce n'est pas un échec.
                 if (failure.failure == Failure.BUSY) return schedule(SOON)
-                failed[id] = Broken(host.nameOf(input), failure.failure, id !in ids, System.currentTimeMillis())
+                failed[id] = Broken(host.nameOf(input), failure.failure, id !in ids, System.currentTimeMillis(), failure.detail)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {

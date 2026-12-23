@@ -271,8 +271,8 @@ fun SettingsScreen() {
                             mark = sync.mark ?: notice(source)?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
                     }
                     // Une source du foyer absente d'ici explique des titres en moins.
-                    if (home.admin) home.failed.filter { it.missing }.forEach { (name, failure) ->
-                        Choice(name, open, message(failure), icon = Icon.LAYERS, mark = Mark("Pas encore reçue sur cette télé", false))
+                    if (home.admin) home.failed.filter { it.missing }.forEach { (name, failure, _, detail) ->
+                        Choice(name, open, message(failure, detail), icon = Icon.LAYERS, mark = Mark("Pas encore reçue sur cette télé", false))
                     }
                     Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
                     val review = (s.counts[MatchStatus.REVIEW] ?: 0) + (s.counts[MatchStatus.NONE] ?: 0)
@@ -382,10 +382,10 @@ private fun OriginsPanel(s: LibraryStatus, sources: List<SourceInfo>, sizes: Map
                     account?.max?.let { max -> account.active?.let { "Lectures en cours : $it sur $max" } ?: "${plural(max, "lecture")} à la fois" },
                     sync.line
                 )
-                Choice(source.name, { state.refresh(source.id) }, facts.joinToString("\n"), sync.done, icon = Icon.LAYERS, initial = i == 0, lines = facts.size + 1, busy = sync.busy,
+                Choice(source.name, { state.refresh(source.id) }, facts.joinToString("\n"), sync.done, icon = Icon.LAYERS, initial = i == 0, lines = facts.size + 3, busy = sync.busy,
                     mark = sync.mark ?: noticeOf(source.importedAt, checkups[source.id])?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
             }
-            items(home.failed.filter { it.missing }) { (name, failure) ->
+            items(home.failed.filter { it.missing }) { (name, failure, _, detail) ->
                 Choice(name, {
                     if (!fetching) scope.launch {
                         fetching = true
@@ -395,7 +395,7 @@ private fun OriginsPanel(s: LibraryStatus, sources: List<SourceInfo>, sizes: Map
                         delay(800)
                         fetching = false
                     }
-                }, if (fetching) "Nouvel essai…" else message(failure), icon = Icon.LAYERS, busy = fetching, mark = Mark("Pas encore reçue sur cette télé", false))
+                }, if (fetching) "Nouvel essai…" else message(failure, detail), icon = Icon.LAYERS, lines = 4, busy = fetching, mark = Mark("Pas encore reçue sur cette télé", false))
             }
             item { T("OK sur une source pour l’actualiser.", Type.small, Modifier.padding(start = 14.dp, top = 10.dp), Muted) }
         }
@@ -421,7 +421,7 @@ private fun SourcePanel(s: LibraryStatus, source: SourceInfo, size: TitleCount, 
         SidePanel(if (sure) "Retirer ${source.name} ?" else source.name, close) {
             if (!sure) {
                 account?.let { T(it, modifier = Modifier.padding(bottom = 14.dp), color = Muted) }
-                Choice("Actualiser maintenant", { state.refresh(source.id) }, "${formatSize(size)}\n${sync.line}", sync.done, Icon.RESTART, true, sync.mark, 3, sync.busy)
+                Choice("Actualiser maintenant", { state.refresh(source.id) }, "${formatSize(size)}\n${sync.line}", sync.done, Icon.RESTART, true, sync.mark, 5, sync.busy)
                 if (given && !home.admin) T("Fournie par le foyer : seul son administrateur peut la retirer.", Type.small, Modifier.padding(start = 14.dp, top = 8.dp), Muted)
                 else Choice("Retirer cette source", { sure = true }, icon = Icon.CLOSE)
             } else {
