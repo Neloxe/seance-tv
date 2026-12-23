@@ -228,6 +228,9 @@ data class HomeDevice(val id: String, val name: String, val platform: String, va
 data class HomeMember(val email: String, val limit: Int, val admin: Boolean, val devices: List<HomeDevice>)
 data class HomeRequest(val email: String, val at: Long)
 
+/** `missing` : absente de cette télé ; sinon, déjà là mais pas remise à jour. Deux sources peuvent porter le même nom. */
+data class Unreceived(val name: String, val failure: Failure, val missing: Boolean)
+
 data class HomeStatus(
     val state: HomeState = HomeState.OFF,
     val email: String = "",
@@ -241,7 +244,7 @@ data class HomeStatus(
     val sharedSources: Int = 0,
     /** Sources de cette télé qui viennent du foyer. */
     val managed: Set<Long> = emptySet(),
-    val failed: List<Pair<String, Failure>> = emptyList(),
+    val failed: List<Unreceived> = emptyList(),
     val error: Failure? = null,
     val syncedAt: Long? = null,
     val busy: Boolean = false
@@ -287,7 +290,7 @@ class Foyer(url: String, key: String, http: OkHttpClient, private val host: Home
         /** Identifiant dans l'espace des sources qui y sont écrites autrement qu'ici. */
         val alias: Map<String, String> = emptyMap()
     )
-    private class Broken(val name: String, val failure: Failure, val at: Long)
+    private class Broken(val name: String, val failure: Failure, val missing: Boolean, val at: Long)
 
     private val service = url.trimEnd('/').takeIf { it.isNotEmpty() }?.let {
         require(trial || it.toHttpUrlOrNull()?.isHttps == true) { "Le service du foyer doit être en HTTPS." }
@@ -333,7 +336,7 @@ class Foyer(url: String, key: String, http: OkHttpClient, private val host: Home
                 else -> HomeState.FULL
             },
             email = mine?.email ?: "", admin = mine?.admin ?: false, error = error, busy = running != null,
-            failed = failed.values.map { it.name to it.failure }
+            failed = failed.values.map { Unreceived(it.name, it.failure, it.missing) }
         )
     }
 
@@ -457,12 +460,12 @@ class Foyer(url: String, key: String, http: OkHttpClient, private val host: Home
             } catch (failure: SeanceError) {
                 // Un import en cours : on repassera, ce n'est pas un échec.
                 if (failure.failure == Failure.BUSY) return schedule(SOON)
-                failed[id] = Broken(host.nameOf(input), failure.failure, System.currentTimeMillis())
+                failed[id] = Broken(host.nameOf(input), failure.failure, id !in ids, System.currentTimeMillis())
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
                 // Une source qui échoue autrement ne doit pas priver la télé des suivantes.
-                failed[id] = Broken(host.nameOf(input), Failure.UNKNOWN, System.currentTimeMillis())
+                failed[id] = Broken(host.nameOf(input), Failure.UNKNOWN, id !in ids, System.currentTimeMillis())
             }
             changed()
         }

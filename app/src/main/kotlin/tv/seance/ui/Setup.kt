@@ -200,7 +200,7 @@ fun Group(heading: String, content: @Composable () -> Unit) = Column(Modifier.wi
     content()
 }
 
-private enum class Ask { SOURCE, ERASE, AUDIO }
+private enum class Ask { SOURCE, ORIGINS, ERASE, AUDIO }
 
 @Composable
 fun SettingsScreen() {
@@ -257,18 +257,18 @@ fun SettingsScreen() {
             }
             item {
                 val (given, own) = s.sources.partition { member && it.id in home.managed }
-                // Un membre reçoit des films et des séries ; les sources ne parlent qu'à qui les gère.
+                // Un membre voit d'abord des films et des séries ; le détail par source est derrière OK.
                 Group(if (given.isNotEmpty()) "Films et séries" else "Sources") {
                     // Renouveler l'abonnement du foyer ne regarde pas un membre.
                     val down = given.any { source -> notice(source).let { it != null && it.trouble != Trouble.SOON } }
-                    if (given.isNotEmpty()) Choice(formatSize(s.size), { given.forEach { state.refresh(it.id) } }, "Relus tous les jours. OK pour les actualiser.", icon = Icon.LAYERS, mark = if (down) Mark("Certains titres risquent de ne pas se lancer", false) else null)
+                    if (given.isNotEmpty()) Choice(formatSize(s.size), { asking = Ask.ORIGINS }, "Relus tous les jours. OK pour voir le détail.", icon = Icon.LAYERS, mark = if (down) Mark("Certains titres risquent de ne pas se lancer", false) else null)
                     own.forEachIndexed { i, source ->
                         val count = formatSize(sizes[source.id] ?: TitleCount(source.movies, source.series))
                         Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count${if (source.id in home.managed) ", dans tout le foyer" else ""}\nMise à jour le ${formatMoment(source.importedAt)}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled,
                             mark = notice(source)?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
                     }
                     // Une source du foyer absente d'ici explique des titres en moins.
-                    if (home.admin) home.failed.filter { (name) -> s.sources.none { it.name == name } }.forEach { (name, failure) ->
+                    if (home.admin) home.failed.filter { it.missing }.forEach { (name, failure) ->
                         Choice(name, open, message(failure), icon = Icon.LAYERS, mark = Mark("Pas encore reçue sur cette télé", false))
                     }
                     Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
@@ -312,6 +312,7 @@ fun SettingsScreen() {
             val close = { asking = null }
             if (asking == Ask.ERASE) ErasePanel(s, home, close)
             else if (asking == Ask.AUDIO) AudioPanel(close)
+            else if (asking == Ask.ORIGINS) OriginsPanel(s.sources.filter { it.id in home.managed }, sizes, checkups, home, close)
             else chosen?.let { SourcePanel(it, home, close) }
         }
     }
@@ -337,6 +338,32 @@ private fun AudioPanel(close: () -> Unit) = SidePanel("Langue du son", close) {
         item { T("Séance cherche d’abord cette langue. Si un film ne l’a pas, il démarre dans une autre et vous êtes prévenu.", Type.small, Modifier.padding(bottom = 12.dp), Muted) }
         items(AudioChoice.entries) { c ->
             Choice(c.label, { settings.audio = c; close() }, if (c == AudioChoice.ORIGINAL) "Sous-titrée en français" else null, c == settings.audio, initial = c == settings.audio)
+        }
+    }
+}
+
+/** D'où viennent les titres, pour un membre : il consulte et actualise, sans rien pouvoir retirer. */
+@Composable
+private fun OriginsPanel(sources: List<SourceInfo>, sizes: Map<Long, TitleCount>, checkups: Map<Long, Checkup>, home: HomeStatus, close: () -> Unit) {
+    val app = LocalApp.current
+    val state = app.state
+    SidePanel("Films et séries", close) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+            itemsIndexed(sources, { _, it -> it.id }) { i, source ->
+                val account = checkups[source.id]?.account?.takeIf { it.state == AccountState.ACTIVE }
+                val facts = listOfNotNull(
+                    formatSize(sizes[source.id] ?: TitleCount(source.movies, source.series)),
+                    account?.expires?.let { "Valable jusqu’au ${formatDay(it)}" },
+                    account?.max?.let { max -> account.active?.let { "Lectures en cours : $it sur $max" } ?: "${plural(max, "lecture")} à la fois" },
+                    "Mise à jour le ${formatMoment(source.importedAt)}"
+                )
+                Choice(source.name, { state.refresh(source.id); close() }, facts.joinToString("\n"), icon = Icon.LAYERS, initial = i == 0, lines = facts.size + 1,
+                    mark = noticeOf(source.importedAt, checkups[source.id])?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
+            }
+            items(home.failed.filter { it.missing }) { (name, failure) ->
+                Choice(name, { app.scope.launch { app.foyer.refresh(true) }; close() }, message(failure), icon = Icon.LAYERS, mark = Mark("Pas encore reçue sur cette télé", false))
+            }
+            item { T("OK sur une source pour l’actualiser.", Type.small, Modifier.padding(start = 14.dp, top = 10.dp), Muted) }
         }
     }
 }

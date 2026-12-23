@@ -139,7 +139,7 @@ class FoyerTest {
             cuisine.film = false
             cuisine.broken = true
             fc.refresh()
-            assertEquals(Failure.SOURCE_UNREACHABLE, fc.status.value!!.failed.single().second)
+            assertEquals(Failure.SOURCE_UNREACHABLE, fc.status.value!!.failed.single().failure)
             cuisine.broken = false
             fc.refresh(true)
             assertTrue(c in cuisine.held.values)

@@ -188,7 +188,7 @@ fun DoorScreen(first: Boolean, shared: Pairing? = null) {
         }
         val place = door.email
         val (title, text) = when {
-            empty && status.failed.isNotEmpty() -> "Presque prêt" to "${status.failed.first().first} n’a pas pu être reçue. ${message(status.failed.first().second)}"
+            empty && status.failed.isNotEmpty() -> "Presque prêt" to "${status.failed.first().name} n’a pas pu être reçue. ${message(status.failed.first().failure)}"
             empty && noSource && status.sharedSources > 0 || empty && !noSource && status.sharedKey == true -> "Presque prêt" to (status.error?.let(::message) ?: "Le foyer a de quoi remplir cette télé.")
             empty && status.admin -> "Votre foyer est neuf" to "Ajoutez ${if (!noKey) "une source" else if (!noSource) "une clé TMDB" else "une source et une clé TMDB"} : tous vos appareils ${if (noKey && noSource) "les" else "la"} recevront."
             empty -> "Le foyer est encore vide" to "Son administrateur n’a pas encore ajouté ${if (noSource) "de source" else "de clé TMDB"}. Elle arrivera ici toute seule."
@@ -334,7 +334,7 @@ fun HouseholdScreen() {
                         if (waiting) (if (status.admin) "Ajoutez-les depuis les réglages" else "Ils arriveront ici tout seuls") else status.syncedAt?.let { "À jour, vérifié le ${formatMoment(it)}. OK pour actualiser." } ?: "Vérification…",
                         icon = Icon.LAYERS, initial = status.requests.isEmpty())
                     if (status.admin) status.failed.forEach { (name, failure) -> Fact(name, "Pas encore reçue ici. ${message(failure)}", Icon.LAYERS) }
-                    else if (status.failed.isNotEmpty()) Fact("Une partie n’est pas encore arrivée", message(status.failed.first().second), Icon.LAYERS)
+                    else if (status.failed.isNotEmpty()) Fact("Une partie n’est pas encore arrivée", message(status.failed.first().failure), Icon.LAYERS)
                 }
             }
             if (status.admin) item("personnes") {

@@ -271,14 +271,14 @@ internal fun StateMark(mark: Mark, modifier: Modifier = Modifier, lit: Boolean =
 
 /** Ligne d'un volet. */
 @Composable
-fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: Boolean = false, icon: Icon? = null, initial: Boolean = false, mark: Mark? = null) =
+fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: Boolean = false, icon: Icon? = null, initial: Boolean = false, mark: Mark? = null, lines: Int = 2) =
     Tile(onClick, Modifier.fillMaxWidth().padding(vertical = 4.dp), corner = 10.dp, ring = Color.Transparent, initial = initial) { focused ->
         val front = if (focused) Night else Ink
         Row(Modifier.fillMaxWidth().background(if (focused) Ink else Color.Transparent, RoundedCornerShape(10.dp)).padding(14.dp, 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (icon != null) Glyph(icon, 20.dp, front)
             Column(Modifier.weight(1f)) {
                 T(label, Type.strong, color = front, lines = 2)
-                detail?.let { T(it, Type.small, color = if (focused) Line else Muted, lines = 2) }
+                detail?.let { T(it, Type.small, color = if (focused) Line else Muted, lines = lines) }
                 mark?.let { StateMark(it, Modifier.padding(top = 3.dp), focused) }
             }
             if (chosen) Glyph(Icon.CHECK, 18.dp, if (focused) Night else LocalSkin.current.accent)
