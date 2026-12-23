@@ -25,6 +25,7 @@ private const val ACCOUNT_PATIENCE = 1500L
 private const val QUICK_ADDRESS = 8000L
 /** Le temps pendant lequel le fournisseur peut encore compter une lecture arrêtée. */
 private const val STILL_COUNTED = 60_000L
+private const val SURVEY_AFTER = 3000L
 
 /** Sagas livrées avec l'app : la première ligne dit de quand elles datent. */
 private fun sagas() = Library::class.java.getResourceAsStream("/sagas.txt")!!.bufferedReader()
@@ -42,7 +43,7 @@ class Library(
 ) {
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "bibliothèque") }.asCoroutineDispatcher()
     val shelf = Shelf({ Store(path) }, dispatcher)
-    private val demand = Demand(shelf, scope, { fetch }) { changes.trySend(Unit) }
+    private val demand = Demand(shelf, scope, { fetch }, ::grown) { changes.trySend(Unit) }
     private val streams = Streams(sources)
 
     /** Requêtes d'identification : espacées, sans copie sur le disque. */
@@ -149,6 +150,23 @@ class Library(
         demand.renewed()
     }
 
+    /** Des univers ont gagné des titres : les pages sont à recomposer, mais rien n'est à rechercher de nouveau. */
+    private fun grown() {
+        revision++
+        changes.trySend(Unit)
+    }
+
+    /** Une fois les pages affichées, pour ne pas les retarder. Une lecture passe toujours avant. */
+    private var survey: Job? = null
+    private fun surveyLater() {
+        if (survey?.isActive == true) return
+        survey = scope.launch {
+            delay(SURVEY_AFTER)
+            val edition = withContext(Dispatchers.IO) { sagas().use { it.readLine() } }
+            withContext(Dispatchers.Default) { demand.survey(edition, { sagas().lineSequence().drop(1).flatMap(::filmsOf) }) { playing.first { !it } } }
+        }
+    }
+
     /** Reprend la reconnaissance là où elle s'était arrêtée. */
     fun resume() {
         if (job?.isActive == true || fetch == null) return
@@ -177,6 +195,7 @@ class Library(
             }
             changes.trySend(Unit)
         }
+        surveyLater()
         refreshOutdated()
         fillClues(MatchStatus.MATCHED)
     }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -15,6 +16,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val DAY = 86_400_000L
 /** TMDB ne va pas plus loin. */
@@ -37,6 +39,7 @@ private const val BATCH = 40
 private const val SETTLE_AFTER = 3000L
 /** Au-delà, la fiche s'ouvre avec les versions déjà connues. */
 private const val PATIENCE = 2500L
+private const val FILMS = 200
 /** Votes à partir desquels une note compte dans le tri par note. */
 const val RATED = 300
 
@@ -84,17 +87,20 @@ fun feedOf(p: Pick): Feed {
  * besoin, juste assez loin pour la remplir. Ce qui a été lu est retenu : à la visite suivante, rien n'est redemandé
  * avant le lendemain, et alors sans faire attendre.
  */
-class Demand(private val shelf: Shelf, private val scope: CoroutineScope, private val fetch: () -> FetchJson?, private val changed: () -> Unit = {}) {
+class Demand(private val shelf: Shelf, private val scope: CoroutineScope, private val fetch: () -> FetchJson?, private val grown: () -> Unit = {}, private val changed: () -> Unit = {}) {
     /** Une même liste n'est jamais lue deux fois en même temps. */
     private val locks = ConcurrentHashMap<String, Mutex>()
     /** Titres dont tous les noms ont déjà été cherchés dans vos sources. */
     private val gathered: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val searched: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Univers dont tous les titres ont été comparés à vos sources. */
+    private val visited = ConcurrentHashMap<String, Job>()
 
     /** Vos titres ont changé : ce qui a été cherché peut maintenant se trouver. */
     fun renewed() {
         gathered.clear()
         searched.clear()
+        visited.clear()
     }
 
     private suspend fun load(feed: Feed, from: Int, count: Int): Pair<List<TitleRecord>, Int>? {
@@ -233,19 +239,89 @@ class Demand(private val shelf: Shelf, private val scope: CoroutineScope, privat
     }
 
     suspend fun universe(key: String): Universe {
-        val get = fetch()
-        val (collections, titles) = shelf.read { missingFrom(key) }
-        if (get != null && titles.isNotEmpty()) {
-            // Une saga lue d'un coup évite d'ouvrir chacun de ses films.
-            orElse(Unit) {
-                collections.mapAsync { id ->
-                    val films = toList(get("/collection/$id", mapOf("language" to LANGUAGE)).objects("parts"), MediaType.MOVIE)
-                    shelf.read { recognize(films) }
+        val (collections, titles, picks) = shelf.read { missingFrom(key) }
+        if (fetch() != null && (titles.isNotEmpty() || shelf.read { nameless() } > 0)) {
+            val before = shelf.read { linked }
+            val late = AtomicBoolean()
+            val visit = visited.getOrPut(key) {
+                scope.launch(Dispatchers.Default) {
+                    try {
+                        visit(collections, picks, deep = true)
+                        // Trouvé après l'ouverture : la page se recompose.
+                        if (late.get() && shelf.read { linked } != before) grown()
+                    } catch (_: SeanceError) {
+                        visited.remove(key)
+                    }
                 }
             }
+            withTimeoutOrNull(PATIENCE) { visit.join() }
+            late.set(true)
             orElse(Unit) { resolve(Lacking(titles = shelf.read { missingFrom(key) }.second)) }
         }
         return shelf.read { universe(key) }
+    }
+
+    /** Cherche dans vos sources tous les titres d'un univers. `deep` : sous tous leurs noms, y compris ceux des films de ses sagas. */
+    private suspend fun visit(collections: List<Int>, picks: List<String>, deep: Boolean) {
+        val parallel = if (deep) PARALLEL else LEISURE
+        val slots = Semaphore(parallel)
+        val films = collections.mapAsync { id ->
+            slots.withPermit {
+                val get = fetch() ?: return@withPermit emptyList()
+                val found = try {
+                    val saga = get("/collection/$id", mapOf("language" to LANGUAGE))
+                    // Un film entré dans la saga depuis la sortie de l'app en fait partie aussi.
+                    toList(saga.objects("parts"), MediaType.MOVIE).map { it.copy(collection = id to (saga.text("name") ?: "")) }
+                } catch (error: SeanceError) {
+                    if (error.failure == Failure.NOT_FOUND) emptyList() else throw error
+                }
+                shelf.read { recognize(found) }
+                found
+            }
+        }.flatten()
+        settle(parallel)
+        val wanted = (picks + films.filter { deep && it.title.date != null }.map { it.title.key }).distinct()
+        val left = shelf.read { if (nameless() == 0) emptyList() else wanted - ownedAmong(wanted) }
+        left.mapAsync { key -> slots.withPermit { splitKey(key).let { (type, id) -> gather(type, id) } } }
+        // Retrouvés sous un autre nom : leur fiche est déjà là.
+        if (deep) shelf.read { recognize(films) }
+    }
+
+    /**
+     * Un univers n'a sa tuile que si ses titres sont reconnus. Ceux des univers préparés sont donc comparés une fois à vos
+     * noms sans identifiant, discrètement. `films` : ceux des sagas livrées avec l'app, reconnus sans rien demander.
+     */
+    suspend fun survey(edition: String, films: () -> Sequence<SagaFilm>, idle: suspend () -> Unit) {
+        val key = "univers/${FRANCHISES.size}/${FRANCHISES.sumOf { it.titles.size }}/$edition"
+        val before = shelf.read { linked }
+        try {
+            again@ while (fetch() != null) {
+                val last = shelf.read { nameless() }
+                if (last == 0) return
+                var (state, generation) = shelf.read { feed(key) to generation }
+                // `found` : le dernier nom déjà comparé.
+                if (last > state.found) state = FeedState(found = last)
+                if (state.done) return
+                if (state.page == 0) for (part in films().chunked(FILMS)) {
+                    idle()
+                    if (!shelf.read { (generation == this.generation).also { if (it) linkFilms(part) } }) continue@again
+                }
+                while (state.page < FRANCHISES.size) {
+                    idle()
+                    val franchise = FRANCHISES[state.page]
+                    visit(franchise.collections, franchise.titles, deep = false)
+                    if (fetch() == null) return
+                    val next = state.copy(page = state.page + 1, done = state.page + 1 == FRANCHISES.size, at = System.currentTimeMillis())
+                    if (!shelf.read { (generation == this.generation).also { if (it) saveFeed(key, next) } }) continue@again
+                    state = next
+                }
+                return
+            }
+        } catch (_: SeanceError) {
+            // Personne n'attend ce travail : il reprendra d'ici à la prochaine ouverture.
+        } finally {
+            withContext(NonCancellable) { if (shelf.read { linked } != before) grown() }
+        }
     }
 
     /** `wait` : on ne sait pas encore quoi lire, les autres noms du titre comptent. */

@@ -304,6 +304,69 @@ class DemandTest {
         BundledSQLiteDriver().open(file.path).use { db -> db.prepare("PRAGMA foreign_key_check").use { assertFalse(it.step()) } }
         file.delete()
     }
+
+    // Univers dont la source ne donne pas tous les identifiants
+
+    private val potter = listOf(
+        Triple(671, "Harry Potter à l'école des sorciers", 2001), Triple(672, "Harry Potter et la Chambre des secrets", 2002),
+        Triple(673, "Harry Potter et le Prisonnier d'Azkaban", 2004), Triple(674, "Harry Potter et la Coupe de feu", 2005)
+    )
+    private fun film(f: Triple<Int, String, Int>) =
+        """{"id":${f.first},"title":"${f.second}","original_title":"${f.second}","release_date":"${f.third}-11-01","vote_count":20000,"vote_average":8,"popularity":50,"poster_path":"/p","backdrop_path":"/b","overview":"","genre_ids":[14]}"""
+    private val magic: FetchJson = { path, _ ->
+        asked += path
+        if (down) throw SeanceError(Failure.NETWORK)
+        val one = potter.firstOrNull { path == "/movie/${it.first}" }
+        obj(when {
+            path == "/collection/1241" -> """{"id":1241,"name":"Harry Potter - Saga","parts":[${potter.joinToString(transform = ::film)}]}"""
+            one != null -> film(one).dropLast(1) + ""","alternative_titles":{"titles":[${if (one.first == 674) """{"title":"HP4 Le Tournoi"}""" else ""}]}}"""
+            else -> """{"results":[],"parts":[],"id":1}"""
+        })
+    }
+    private val names = potter.map { "FR - ${it.second} (${it.third})" }
+    private val filler = (0 until 700).map { item("f$it", "Inconnu $it", 9_000_000 + it) }
+    private fun shelfOf(vararg items: ImportedItem): Pair<Shelf, Demand> {
+        val shelf = Shelf(store(*items, *filler.toTypedArray()), Dispatchers.Default.limitedParallelism(1))
+        return shelf to Demand(shelf, scope, { magic }).also { shelf.demand = it }
+    }
+    private suspend fun Demand.compare() = survey("essai", { emptySequence() }) {}
+
+    @Test fun `ne dit pas absent un film possédé, même quand les autres fiches sont déjà là`() = runBlocking {
+        val (shelf) = shelfOf(item("1", names[0], 671), item("2", names[1], 672), item("3", names[2]), item("4", "HP4 - Le Tournoi (2005)"))
+        shelf.read { recognize(potter.take(2).map { record(it.first, it.second, it.third).copy(collection = 1241 to "Harry Potter - Saga") }) }
+        val universe = composeUniverse("franchise-harry-potter", TmdbCatalog(magic), shelf)
+        assertEquals(listOf(671, 672, 673, 674) to emptyList<Int>(), universe.items.map { it.id } to universe.missing.map { it.id })
+    }
+
+    @Test fun `fait paraître un univers sans aucun identifiant, une seule fois par arrivée`() = runBlocking {
+        val items = names.mapIndexed { i, n -> item("$i", n) } + item("x", "Jamais identifié")
+        val (shelf, demand) = shelfOf(*items.toTypedArray())
+        assertEquals(emptyList(), shelf.read { universes() })
+        down = true
+        demand.compare()
+        assertEquals(emptyList(), shelf.read { universes() })
+        down = false
+        demand.compare()
+        assertEquals(listOf("franchise-harry-potter" to 4), shelf.read { universes() }.map { it.key to it.count })
+        val before = asked.size
+        demand.compare()
+        assertEquals(before, asked.size)
+        shelf.read { import(1, *items.toTypedArray(), item("y", "Nouveau venu"), *filler.toTypedArray()) }
+        demand.compare()
+        assertTrue(asked.size > before)
+    }
+
+    @Test fun `ne demande rien pour les univers quand la source identifie tout`() = runBlocking {
+        val (_, demand) = shelfOf(*names.mapIndexed { i, n -> item("$i", n, potter[i].first) }.toTypedArray())
+        demand.compare()
+        assertEquals(emptyList<String>(), asked.toList())
+    }
+
+    @Test fun `reconnaît sans rien demander les films des sagas livrées avec l'app`() {
+        val store = store(item("1", "FR - La Guerre des étoiles (1977)"), item("2", "Star Wars (1977) 4K"), item("3", "La Guerre des étoiles"), item("4", "Star Wars (1980)"))
+        store.linkFilms(filmsOf("10\tStar Wars\t\t1\t11\t11|1977|La Guerre des étoiles|Star Wars") + filmsOf("11\tAncienne\t\t1\t12"))
+        assertEquals(listOf("FR - La Guerre des étoiles (1977)", "Star Wars (1977) 4K"), store.versions(MediaType.MOVIE, 11).map { it.name }.sorted())
+    }
 }
 
 /** Base telle que la laisse la version 1.3. */

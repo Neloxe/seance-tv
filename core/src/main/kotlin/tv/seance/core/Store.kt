@@ -330,6 +330,9 @@ class Store(path: String) {
         private set
     /** Noms croisés dans une page, que seule une recherche peut trancher. */
     val doubts = LinkedHashSet<Long>()
+    /** Noms reliés à un titre depuis l'ouverture : dit si une recherche a trouvé quelque chose. */
+    var linked = 0
+        private set
 
     /** Après un gros changement, les listes sont à relire depuis le début ; sinon, un simple coup d'œil suffira. */
     fun outdateFeeds(entirely: Boolean) {
@@ -367,6 +370,7 @@ class Store(path: String) {
                 if (year.isNotEmpty() && clue.endsWith("|$year") && record.votes >= KNOWN_VOTES) {
                     repeated("UPDATE works SET status = 'MATCHED', tmdb_id = ?, score = 1 WHERE id = ?", id, work)
                     groups = null
+                    linked++
                 } else unsure += work
             }
             fun mine(): Boolean = often("SELECT 1 FROM works WHERE type = ? AND tmdb_id = ? AND status = 'MATCHED' AND present = 1 LIMIT 1", type, id) { true }.isNotEmpty()
@@ -397,6 +401,25 @@ class Store(path: String) {
         for (work in works) run("UPDATE works SET status = 'MATCHED', tmdb_id = ?, score = 1 WHERE id = ? AND manual = 0", id, work)
         ownedNow(type, id)
         groups = null
+        linked += works.size
+    }
+
+    /** Le dernier nom arrivé sans identifiant et encore inconnu, ou 0. */
+    fun nameless(): Int = one("SELECT COALESCE(MAX(id), 0) AS last FROM works WHERE status = 'PENDING' AND manual = 0 AND provider_id IS NULL AND present = 1") { it.int("last") }!!
+
+    /** Relie sans rien demander les noms datés qui sont ceux d'un film de saga connu. */
+    fun linkFilms(films: List<SagaFilm>) = transaction {
+        for ((id, year, names) in films) {
+            val found = often(
+                "SELECT id FROM works INDEXED BY works_clue WHERE type = 'movie' AND clue IN (SELECT value FROM json_each(?)) AND status = 'PENDING' AND manual = 0 AND provider_id IS NULL",
+                jsonOf(namesFor(names).map { "$it|$year" })
+            ) { it.long("id") }
+            if (found.isEmpty()) continue
+            for (work in found) repeated("UPDATE works SET status = 'MATCHED', tmdb_id = ?, score = 1 WHERE id = ?", id, work)
+            ownedNow(MediaType.MOVIE, id)
+            groups = null
+            linked += found.size
+        }
     }
 
     fun works(ids: Collection<Long>): List<Work> = all("SELECT $WORK FROM works w WHERE w.id IN (SELECT value FROM json_each(?)) AND w.status = 'PENDING'", ids.joinToString(",", "[", "]")) { it.work() }
@@ -565,6 +588,7 @@ class Store(path: String) {
             run("UPDATE works SET status = 'MATCHED', score = ?, tmdb_id = ? WHERE id = ? AND manual = 0", score, id, work.id)
             ownedNow(work.type, id)
             groups = null
+            linked++
             false
         }
     }
@@ -599,6 +623,7 @@ class Store(path: String) {
                 result.status, manual, result.score, result.title?.title?.id, work, manual
             )
             for (id in setOfNotNull(before.second, result.title?.title?.id)) ownedNow(before.first, id)
+            if (result.status == MatchStatus.MATCHED) linked++
         }
         groups = null
     }
@@ -721,10 +746,11 @@ class Store(path: String) {
         )
     }
 
-    /** Titres d'un univers dont la fiche manque, et les sagas qui les donneraient d'un coup. */
-    fun missingFrom(key: String): Pair<List<Int>, List<Pair<MediaType, Int>>> {
-        val group = groups().firstOrNull { it.key == key } ?: return emptyList<Int>() to emptyList()
-        return group.collections to group.members.map { splitKey(it.key) }.filter { (type, id) -> count("titles WHERE type = ? AND tmdb_id = ?", type, id) == 0 }
+    /** Titres d'un univers dont la fiche manque, les sagas qui les donneraient d'un coup, et ses titres choisis. */
+    fun missingFrom(key: String): Triple<List<Int>, List<Pair<MediaType, Int>>, List<String>> {
+        val group = groups().firstOrNull { it.key == key } ?: return Triple(emptyList(), emptyList(), emptyList())
+        val unread = group.members.map { splitKey(it.key) }.filter { (type, id) -> count("titles WHERE type = ? AND tmdb_id = ?", type, id) == 0 }
+        return Triple(group.collections, unread, group.franchise?.titles.orEmpty())
     }
 
     fun titleOf(key: String): Title? = splitKey(key).let { (type, id) -> one("SELECT * FROM titles WHERE type = ? AND tmdb_id = ?", type, id) { it.title() } }

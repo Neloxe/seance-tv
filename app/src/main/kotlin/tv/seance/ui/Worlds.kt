@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -105,8 +106,9 @@ fun UniverseScreen(card: UniverseCard) {
     var universe by remember { mutableStateOf<Universe?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
-    // Relu en revenant d'une lecture : « vu » et « Continuer » ont pu changer.
-    LaunchedEffect(active, attempt) {
+    val revision = app.library.status.collectAsState().value?.revision
+    // Relu en revenant d'une lecture : « vu » et « Continuer » ont pu changer. Ou quand d'autres titres ont été reconnus.
+    LaunchedEffect(active, attempt, revision) {
         if (active) try {
             universe = composeUniverse(card.key, app.catalog!!, app.library.shelf)
             error = null

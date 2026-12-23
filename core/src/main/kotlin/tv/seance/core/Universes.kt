@@ -39,6 +39,14 @@ private val recipes: Recipes by lazy {
 val FRANCHISES: List<Franchise> get() = recipes.franchises
 val STORIES: Map<String, Story> get() = recipes.stories
 
+/** Film de saga assez connu pour que son nom et son année suffisent à le reconnaître. */
+data class SagaFilm(val id: Int, val year: String, val names: List<String>)
+
+/** « 11|1977|La Guerre des étoiles|Star Wars », après les cinq premières colonnes d'une ligne de sagas.txt. Une liste plus ancienne n'en a pas. */
+fun filmsOf(line: String): List<SagaFilm> = line.split('\t').drop(5).map { film ->
+    film.split('|').let { SagaFilm(it[0].toInt(), it[1], it.drop(2)) }
+}
+
 /** Titre possédé, réduit à ce qui sert à former les univers. */
 data class Member(val key: String, val collectionId: Int?, val collectionName: String?, val popularity: Double, val backdrop: String?)
 
