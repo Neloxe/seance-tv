@@ -242,5 +242,9 @@ data class PlayInfo(
     /** On sait déjà que la langue voulue n'y est pas, et rien de mieux ne répond. */
     val settled: Boolean = false,
     /** Langue des pistes sans étiquette, d'après la source. */
-    val implied: String? = null
+    val implied: String? = null,
+    /** Défaut d'image annoncé par le fournisseur. */
+    val picture: Picture? = null,
+    /** Choisie à l'instant dans la liste, où son nom prévenait déjà. */
+    val warned: Boolean = false
 )

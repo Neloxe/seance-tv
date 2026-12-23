@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tv.seance.AppState
 import tv.seance.Layer
+import tv.seance.core.Picture
 import tv.seance.core.Episode
 import tv.seance.core.EpisodeList
 import tv.seance.core.HomeState
@@ -81,6 +82,7 @@ fun SheetScreen(title: Title) {
     var trouble by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableStateOf<String?>(null) }
     var trailer by remember { mutableStateOf<String?>(null) }
+    var picture by remember { mutableStateOf<Picture?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
 
@@ -99,6 +101,10 @@ fun SheetScreen(title: Title) {
         } catch (error: SeanceError) {
             trouble = message(error)
         }
+    }
+    // Relu au retour du lecteur : ouvrir le fichier a pu révéler une petite image.
+    LaunchedEffect(active, version, versions, app.settings.audio) {
+        if (active && versions.isNotEmpty()) picture = runCatching { app.library.picture(title.type, title.id, version, app.settings.audio) }.getOrNull()
     }
     val details = sheet?.details
     val list = rememberLazyListState()
@@ -126,6 +132,7 @@ fun SheetScreen(title: Title) {
                         T(facts(title, details), Type.strong, Modifier.padding(top = 12.dp), lines = 1)
                         details?.tagline?.ifEmpty { null }?.let { T(it, Type.body, Modifier.padding(top = 4.dp).widthIn(max = 480.dp), LocalSkin.current.accent, 1) }
                         T(title.overview, Type.body, Modifier.padding(top = 8.dp, bottom = 18.dp).width(500.dp), Muted, 4)
+                        picture?.let { StateMark(Mark(it.label, true), Modifier.padding(bottom = 14.dp)) }
                         if (ready) Row(Modifier.onFocusChanged { onButtons = it.hasFocus }.focusRestorer().focusGroup(), Arrangement.spacedBy(12.dp)) {
                             val next = episodes?.next
                             val label = when {
@@ -254,6 +261,13 @@ fun SidePanel(heading: String, onClose: () -> Unit, content: @Composable () -> U
 /** Un point de couleur et quelques mots. Jaune, à prévoir ; rouge, ça ne marche plus. */
 class Mark(val text: String, val soon: Boolean)
 
+/** `lit` : posé sur le fond clair d'une ligne choisie. */
+@Composable
+private fun StateMark(mark: Mark, modifier: Modifier = Modifier, lit: Boolean = false) = Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Box(Modifier.size(7.dp).background(if (!mark.soon) Color(if (lit) 0xFFC8332A else 0xFFFF6557) else Color(if (lit) 0xFFB88400 else 0xFFF7D154), CircleShape))
+    T(mark.text, Type.small, color = if (lit) Night else Ink, lines = 1)
+}
+
 /** Ligne d'un volet. */
 @Composable
 fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: Boolean = false, icon: Icon? = null, initial: Boolean = false, mark: Mark? = null) =
@@ -264,12 +278,7 @@ fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: B
             Column(Modifier.weight(1f)) {
                 T(label, Type.strong, color = front, lines = 2)
                 detail?.let { T(it, Type.small, color = if (focused) Line else Muted, lines = 2) }
-                mark?.let {
-                    Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).background(if (!it.soon) Color(if (focused) 0xFFC8332A else 0xFFFF6557) else Color(if (focused) 0xFFB88400 else 0xFFF7D154), CircleShape))
-                        T(it.text, Type.small, color = front, lines = 1)
-                    }
-                }
+                mark?.let { StateMark(it, Modifier.padding(top = 3.dp), focused) }
             }
             if (chosen) Glyph(Icon.CHECK, 18.dp, if (focused) Night else LocalSkin.current.accent)
         }

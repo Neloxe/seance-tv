@@ -1,7 +1,6 @@
 package tv.seance.core
 
 import java.util.Locale
-import kotlin.math.abs
 
 /** Langues proposées pour le son, avec leur article pour les phrases. */
 enum class AudioChoice(val id: String, val label: String, val noun: String) {
@@ -93,11 +92,11 @@ private fun promise(language: String?, wish: Wish): Double {
 }
 
 /**
- * Toutes les versions, de la plus à la moins prometteuse. `heard` : langues déjà entendues dans un fichier.
+ * Toutes les versions, de la plus à la moins prometteuse. `heard` : langues déjà entendues dans un fichier. `picture` : défaut d'image connu.
  * `uhd` : sur une télé 4K, à langue égale, la meilleure image d'abord.
  */
-fun rankVersions(versions: List<Version>, wish: Wish, last: String? = null, uhd: Boolean = false, heard: (String) -> List<String?>? = { null }): List<Choice> {
-    val ideal = versions.firstOrNull { it.key == last }?.let { qualityOf(it.name) } ?: if (uhd) 3 else 2
+fun rankVersions(versions: List<Version>, wish: Wish, last: String? = null, uhd: Boolean = false, picture: (Version) -> Picture? = ::pictureOf, heard: (String) -> List<String?>? = { null }): List<Choice> {
+    val ideal = versions.firstOrNull { it.key == last && picture(it) == null }?.let { qualityOf(it.name) } ?: if (uhd) 3 else 2
     return versions.map { v ->
         val known = heard(v.key)
         val missing = known?.let { lack(it, wish) } ?: 0
@@ -106,7 +105,7 @@ fun rankVersions(versions: List<Version>, wish: Wish, last: String? = null, uhd:
             known != null && wish.target != null && known.any { codeOf(it) == wish.target } -> 0.0
             else -> promise(v.language, wish)
         }
-        Choice(v.key, base + abs(qualityOf(v.name) - ideal) - if (v.key == last) 0.75 else 0.0)
+        Choice(v.key, base + pictureGap(v.name, picture(v), ideal) - if (v.key == last) 0.75 else 0.0)
     }.sortedBy { it.rank }
 }
 

@@ -4,7 +4,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
 
 private const val TRIES = 3
 private const val SOURCE_REST = 2 * 60_000L
@@ -32,11 +31,12 @@ internal fun qualityOf(name: String): Int = if (FINE.containsMatchIn(name)) 3 el
 fun candidatesFor(versions: List<Version>, chosen: String): List<Choice> {
     val main = versions.firstOrNull { it.key == chosen } ?: return listOf(Choice(chosen))
     val language = spokenIn(main)
+    val ideal = when (pictureOf(main)) { Picture.CAM -> 2; Picture.LOW -> 0; null -> qualityOf(main.name) }
     val others = versions.mapNotNull { version ->
         val (key, _, name) = version
         val spoken = spokenIn(version)
         if (key == chosen || language != null && spoken != null && language != spoken) null
-        else Choice(key, (if (spoken == language) 0.0 else 10.0) + abs(qualityOf(name) - qualityOf(main.name)))
+        else Choice(key, (if (spoken == language) 0.0 else 10.0) + pictureGap(name, pictureOf(version), ideal))
     }
     return listOf(Choice(chosen)) + others.sortedBy { it.rank }
 }

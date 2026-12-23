@@ -264,6 +264,10 @@ fun PlayerScreen(layer: Layer.Play) {
                     attempt++
                     return
                 }
+                val sizes = all.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).map(g::getTrackFormat) }
+                // Un flux adaptatif propose plusieurs tailles : la plus grande compte.
+                val warning = app.library.look(current, sizes.maxOfOrNull { it.width } ?: 0, sizes.maxOfOrNull { it.height } ?: 0)
+                note = warning?.note
                 if (own) return
                 val wish = current.wish ?: wishFor(app.settings.audio, null)
                 val missing = lack(found, wish)
@@ -277,7 +281,7 @@ fun PlayerScreen(layer: Layer.Play) {
                 // Le son n'est pas celui qu'on voulait : les sous-titres aident, puis l'avertissement les annonce.
                 if (heard != null) player.prefer(wish, false)
                 // Une version choisie à la main n'est pas une surprise.
-                if (current.wish != null) note = missingText(wish.choice, heard)
+                if (current.wish != null) note = listOfNotNull(warning?.note, missingText(wish.choice, heard)).joinToString("\n")
             }
             override fun onCues(group: CueGroup) { cues = group }
             override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
