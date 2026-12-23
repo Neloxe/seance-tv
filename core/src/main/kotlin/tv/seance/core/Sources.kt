@@ -1,12 +1,14 @@
 package tv.seance.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.DecodeSequenceMode
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeToSequence
@@ -39,6 +41,10 @@ private const val MAX_ITEMS = 400_000
 /** Aucun vrai titre n'est aussi long, et le nettoyage des noms ralentit très vite avec leur longueur. */
 private const val NAME = 300
 private const val CATEGORY = 80
+/** Espaces, retours à la ligne, et les trois octets de la marque UTF-8. */
+private val BLANK = setOf(0x20, 0x09, 0x0A, 0x0D, 0xEF, 0xBB, 0xBF)
+/** Avant de redemander une liste arrivée coupée. */
+private const val AGAIN = 2000L
 /** Sans elles, on lit quand même. */
 private const val CATEGORIES_PATIENCE = 20_000L
 
@@ -192,13 +198,27 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
         runCatching { json.parseToJsonElement(text) }.getOrElse { throw SeanceError(Failure.SOURCE_INVALID) }.obj
     }
 
-    /** Un catalogue pèse plusieurs dizaines de Mo : on le lit élément par élément. */
+    /** Un catalogue pèse plusieurs dizaines de Mo : on le lit élément par élément. Une liste coupée n'est jamais prise pour une liste entière. */
     @OptIn(ExperimentalSerializationApi::class)
     private suspend fun each(input: SourceInput.Xtream, action: String, use: (JsonObject) -> Unit) = read(api(input, "action" to action), MAX_LIST) { stream ->
+        val body = stream.buffered(1 shl 16)
+        // Pas une liste : certains serveurs répondent autre chose quand la rubrique est vide.
+        if (!startsList(body)) return@read
         try {
-            for (row in json.decodeToSequence<JsonObject>(stream.buffered(1 shl 16), DecodeSequenceMode.ARRAY_WRAPPED)) use(row)
+            for (row in json.decodeToSequence<JsonElement>(body, DecodeSequenceMode.ARRAY_WRAPPED)) row.obj?.let(use)
         } catch (_: IllegalArgumentException) {
-            // Pas une liste : certains serveurs répondent autre chose quand la rubrique est vide.
+            throw SeanceError(Failure.SOURCE_PARTIAL)
+        }
+    }
+
+    /** Passe les blancs et la marque d'encodage, puis s'arrête devant le premier signe. */
+    private fun startsList(body: InputStream): Boolean {
+        while (true) {
+            body.mark(1)
+            val next = body.read()
+            if (next in BLANK) continue
+            if (next >= 0) body.reset()
+            return next == '['.code
         }
     }
 
@@ -291,8 +311,20 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
                             }
                         }
                     }
-                    each(input, "get_vod_streams", collect(MediaType.MOVIE, "stream_id", categories(input, "get_vod_categories")))
-                    each(input, "get_series", collect(MediaType.TV, "series_id", categories(input, "get_series_categories")))
+                    /** Une coupure passagère mérite un deuxième essai, depuis le début. */
+                    suspend fun list(action: String, use: (JsonObject) -> Unit) {
+                        val before = found.size
+                        try {
+                            each(input, action, use)
+                        } catch (failure: SeanceError) {
+                            if (failure.failure != Failure.SOURCE_PARTIAL) throw failure
+                            found.subList(before, found.size).clear()
+                            delay(AGAIN)
+                            each(input, action, use)
+                        }
+                    }
+                    list("get_vod_streams", collect(MediaType.MOVIE, "stream_id", categories(input, "get_vod_categories")))
+                    list("get_series", collect(MediaType.TV, "series_id", categories(input, "get_series_categories")))
                 }
             }
         }

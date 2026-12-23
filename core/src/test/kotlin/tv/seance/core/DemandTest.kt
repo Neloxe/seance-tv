@@ -172,6 +172,27 @@ class DemandTest {
         assertEquals(listOf("fr", null, null, "en"), order)
     }
 
+    @Test fun `ne prend pas une liste coupée pour une liste entière`() = runBlocking {
+        fun rows(vararg odd: String) = ((1..2000).map { """{"stream_id":$it,"name":"Film $it"}""" }.toMutableList().apply { addAll(900, odd.toList()) }).joinToString(",", "[", "]")
+        suspend fun read(vararg answers: String): Result<Int> {
+            var asked = 0
+            val server = serve { q ->
+                when (q["action"]) {
+                    null -> """{"user_info":{"auth":1}}"""
+                    "get_vod_streams" -> answers[minOf(asked++, answers.lastIndex)]
+                    else -> "false"
+                }
+            }
+            return runCatching { SourceClient().import(SourceInput.Xtream("http://127.0.0.1:${server.address.port}", "u", "p")) {}.size }.also { server.stop(0) }
+        }
+        val cut = rows().take(20_000)
+        assertEquals(2000, read(rows("null", "[]", "3")).getOrThrow())
+        assertEquals(2000, read("\uFEFF\n " + rows()).getOrThrow())
+        assertEquals(2000, read(cut, rows()).getOrThrow())
+        assertEquals(Failure.SOURCE_PARTIAL, (read(cut).exceptionOrNull() as? SeanceError)?.failure)
+        assertEquals(Failure.SOURCE_EMPTY, (read("{}").exceptionOrNull() as? SeanceError)?.failure)
+    }
+
     @Test fun `sépare et relit les langues d'une liste M3U`() = runBlocking {
         val list = listOf(
             "#EXTM3U", "#EXTINF:-1 group-title=\"EN SERIES | EN\",Dark S01 E01", "http://h/series/en1.mkv", "#EXTINF:-1 group-title=\"FR | SERIES\",Dark S01 E01", "http://h/series/fr1.mkv",

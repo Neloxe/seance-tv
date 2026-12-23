@@ -84,7 +84,7 @@ private const val SCHEMA = """
 private const val VERSION = 5
 
 /** À augmenter quand on retient plus de choses d'une liste : les sources sont alors relues d'elles-mêmes. */
-private const val READING = 1
+private const val READING = 2
 /** Part de nouveautés au-delà de laquelle les listes de TMDB sont à relire en entier. */
 private const val RENEWAL = 0.03
 /** Votes à partir desquels un titre et une année identiques suffisent : un homonyme aussi connu serait très improbable. */

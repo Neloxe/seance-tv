@@ -458,6 +458,11 @@ class Foyer(url: String, key: String, http: OkHttpClient, private val host: Home
                 // Un import en cours : on repassera, ce n'est pas un échec.
                 if (failure.failure == Failure.BUSY) return schedule(SOON)
                 failed[id] = Broken(host.nameOf(input), failure.failure, System.currentTimeMillis())
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // Une source qui échoue autrement ne doit pas priver la télé des suivantes.
+                failed[id] = Broken(host.nameOf(input), Failure.UNKNOWN, System.currentTimeMillis())
             }
             changed()
         }

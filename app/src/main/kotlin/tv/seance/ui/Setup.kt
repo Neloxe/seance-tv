@@ -267,6 +267,10 @@ fun SettingsScreen() {
                         Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count${if (source.id in home.managed) ", dans tout le foyer" else ""}\nMise à jour le ${formatMoment(source.importedAt)}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled,
                             mark = notice(source)?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
                     }
+                    // Une source du foyer absente d'ici explique des titres en moins.
+                    if (home.admin) home.failed.filter { (name) -> s.sources.none { it.name == name } }.forEach { (name, failure) ->
+                        Choice(name, open, message(failure), icon = Icon.LAYERS, mark = Mark("Pas encore reçue sur cette télé", false))
+                    }
                     Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
                     val review = (s.counts[MatchStatus.REVIEW] ?: 0) + (s.counts[MatchStatus.NONE] ?: 0)
                     if (review > 0) Choice("Titres à vérifier", { state.push(Layer.Review()) }, "${plural(review, "titre")} dont l’affiche reste à confirmer", icon = Icon.SEARCH)
