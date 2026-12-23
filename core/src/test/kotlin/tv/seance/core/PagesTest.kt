@@ -72,6 +72,18 @@ class PagesTest {
         assertTrue(refused.key !in composeHome(Down(), shelf, now).keys)
     }
 
+    @Test fun `réunit les films au cinéma et les dernières sorties, sans les refusés`() = runBlocking {
+        val dates = mapOf(1 to "2026-01-01", 2 to "2026-04-01", 4 to "2026-05-01", 5 to "2026-03-01", 6 to "2025-12-01", 7 to "2025-11-01", 9 to "2025-10-01", 10 to "2027-01-01")
+        val catalog = object : Down() { override suspend fun nowPlaying() = listOf(record(3), film(2, "2026-04-01").let { TitleRecord(it, it.title, 5000, 1.0, listOf(28)) }) }
+        val shelf = shelf((1..12).map { film(it, dates[it] ?: "2001-01-01") })
+        shelf.read { setOpinion(MediaType.MOVIE, 5, Opinion(taste = Taste.DISLIKE)) }
+        // La reprise en salle reste, même ancienne ; ni sortie à venir, ni vieux film, ni titre refusé.
+        val expected = listOf(2, 3, 4, 1, 6, 7, 9)
+        assertEquals(expected, composeType(MediaType.MOVIE, catalog, shelf, now).rows.first().items.map { it.id })
+        assertEquals(expected, composeHome(catalog, shelf, now).rows.first { it.id == "recent" }.items.map { it.id })
+        assertTrue(composeType(MediaType.TV, catalog, shelf, now).rows.none { it.id == "recent" })
+    }
+
     @Test fun `un titre n'apparaît que dans une rangée`() {
         val rows = withoutRepeats(listOf(Row("a", "A", (1..8).map { film(it) }), Row("b", "B", (5..20).map { film(it) })), setOf("movie-1"))
         val keys = rows.flatMap { it.items }.map { it.key }

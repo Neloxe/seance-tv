@@ -1,6 +1,7 @@
 package tv.seance.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
@@ -69,6 +70,7 @@ fun HomeScreen() {
     val app = LocalApp.current
     val state = app.state
     val feed = settled(state.home.value) { it.page.rows.size < 5 }
+    SideEffect { state.shown = feed }
     if (feed == null || feed.page.rows.isEmpty()) return Empty(state.home, feed != null)
     val page = feed.page
     val resume = resume(page.resume, "Reprendre")
@@ -94,16 +96,18 @@ fun TypeScreen(type: MediaType) {
     val app = LocalApp.current
     val state = app.state
     val loader = if (type == MediaType.MOVIE) state.movies else state.series
-    val page = settled(loader.value) { it.rows.size < 5 }
-    if (page == null || page.rows.isEmpty()) return Empty(loader, page != null)
+    val feed = settled(loader.value) { it.page.rows.size < 5 }
+    SideEffect { state.shown = feed }
+    if (feed == null || feed.page.rows.isEmpty()) return Empty(loader, feed != null)
+    val page = feed.page
     val bands = remember(page) {
         val all = Cell.Link("tout", if (type == MediaType.MOVIE) "Tous les films" else "Toutes les séries") { state.push(Layer.Grid(type, null, if (type == MediaType.MOVIE) "Tous les films" else "Toutes les séries")) }
         val genres = page.rows.mapNotNull { row -> row.genre?.let { id -> Cell.Link("genre-$id", row.heading) { state.push(Layer.Grid(type, id, row.heading)) } } }
         headlines(page.headlines) + Band("genres", "Parcourir par genre", listOf(all) + genres) + page.rows.map { row ->
-            Band(row.id, row.heading, row.items.map { Cell.Poster(it) } + Cell.Link("suite-${row.id}", "Tout voir") { state.push(Layer.Grid(type, row.genre, row.heading)) })
+            Band(row.id, row.heading, row.items.map { Cell.Poster(it) } + Cell.Link("suite-${row.id}", "Tout voir") { state.push(if (row.genre != null) Layer.Grid(type, row.genre, row.heading) else Layer.Grid(type, null, "Tous les films", tv.seance.core.Sort.DATE)) })
         }
     }
-    key(page) { Stage(bands) }
+    key(feed) { Stage(bands) }
 }
 
 /** Rien à montrer : chargement, panne, ou identification qui commence à peine. */

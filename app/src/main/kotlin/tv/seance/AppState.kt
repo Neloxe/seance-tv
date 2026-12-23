@@ -23,6 +23,7 @@ import tv.seance.core.Page
 import tv.seance.core.PlayTarget
 import tv.seance.core.Row
 import tv.seance.core.SeanceError
+import tv.seance.core.Sort
 import tv.seance.core.SourceInput
 import tv.seance.core.Taste
 import tv.seance.core.Title
@@ -48,7 +49,7 @@ sealed class Layer {
     class Sheet(val title: Title) : Layer()
     class Universe(val card: UniverseCard) : Layer()
     class Sagas : Layer()
-    class Grid(val type: MediaType, val genre: Int?, val name: String) : Layer()
+    class Grid(val type: MediaType, val genre: Int?, val name: String, val sort: Sort = Sort.POPULARITY) : Layer()
     class Play(val target: PlayTarget, val version: String?) : Layer()
     class Trailer(val key: String) : Layer()
     class Match(val workId: Long, val type: MediaType, val name: String) : Layer()
@@ -85,8 +86,8 @@ class Loader<T : Any>(private val app: SeanceApp, private val load: suspend () -
     }
 }
 
-/** Une composition de l'accueil : ses rangées, et celles ajoutées en arrivant en bas. */
-class Feed(page: Page) {
+/** Une page composée : ses rangées, et pour l'accueil celles ajoutées en arrivant en bas. */
+class Feed(page: Page, val home: Boolean = false) {
     var page by mutableStateOf(page)
     var more by mutableStateOf<List<Row>>(emptyList())
     var from: Int? = 0
@@ -106,9 +107,11 @@ class AppState(private val app: SeanceApp) {
     var menuOpen by mutableStateOf(false)
     var menu by mutableStateOf<Title?>(null)
 
-    val home = Loader(app) { Feed(composeHome(app.catalog!!, shelf).also(::keep)) }
-    val movies = Loader(app) { composeType(MediaType.MOVIE, app.catalog!!, shelf) }
-    val series = Loader(app) { composeType(MediaType.TV, app.catalog!!, shelf) }
+    val home = Loader(app) { Feed(composeHome(app.catalog!!, shelf).also(::keep), home = true) }
+    /** La page à l'écran : elle peut attendre avant de laisser la place à une plus récente. */
+    var shown: Feed? = null
+    val movies = Loader(app) { Feed(composeType(MediaType.MOVIE, app.catalog!!, shelf)) }
+    val series = Loader(app) { Feed(composeType(MediaType.TV, app.catalog!!, shelf)) }
     val universes: Loader<UniverseHub> = Loader(app) { composeUniverses(shelf) }
 
     /** Message bref en bas de l'écran. */
@@ -142,7 +145,7 @@ class AppState(private val app: SeanceApp) {
         if (app.catalog == null || status.size.total == 0) return
         if (composed < 0 && home.value == null) {
             // L'accueil de la dernière fois s'affiche tout de suite ; le nouveau prend sa place une fois prêt.
-            home.value = withContext(Dispatchers.IO) { runCatching { Feed(json.decodeFromString(Page.serializer(), cached.readText())) }.getOrNull() }
+            home.value = withContext(Dispatchers.IO) { runCatching { Feed(json.decodeFromString(Page.serializer(), cached.readText()), home = true) }.getOrNull() }
         }
         if (status.revision != composed || day != today()) {
             composed = status.revision
@@ -176,16 +179,22 @@ class AppState(private val app: SeanceApp) {
     /** Après une lecture ou un avis : seules quelques rangées changent, inutile de tout recomposer. */
     fun touch() {
         app.scope.launch {
-            val feed = home.value ?: return@launch
-            val page = feed.page
             val opinions = shelf.read { opinions() }
+            fun kept(rows: List<Row>) = rows.map { row -> row.copy(items = row.items.filter { it.key !in opinions.disliked }) }.filter { it.items.isNotEmpty() }
+            fun kept(page: Page) = page.copy(headlines = page.headlines.filter { it.title.key !in opinions.disliked }, rows = kept(page.rows))
             val resume = shelf.read { resumeList() }
             val fresh = shelf.read { fresh() }
-            val rows = page.rows.filter { it.id != "listed" }.map { row -> row.copy(items = row.items.filter { it.key !in opinions.disliked }) }.filter { it.items.isNotEmpty() }
             val listed = opinions.listed.takeIf { it.isNotEmpty() }?.let { listOf(Row("listed", "Ma liste", it)) }.orEmpty()
-            feed.page = page.copy(
-                headlines = page.headlines.filter { it.title.key !in opinions.disliked }, resume = resume, fresh = fresh, rows = rows.take(1) + listed + rows.drop(1)
-            )
+            // La page affichée peut être celle d'avant, en attendant que la nouvelle prenne sa place.
+            for (feed in setOfNotNull(home.value, movies.value, series.value, shown)) {
+                val page = kept(feed.page)
+                feed.page = page
+                if (!feed.home) continue
+                val rows = page.rows.filter { it.id != "listed" }
+                feed.page = page.copy(resume = resume, fresh = fresh, rows = rows.take(1) + listed + rows.drop(1))
+                feed.more = kept(feed.more)
+            }
+            home.value?.page?.let { page -> withContext(Dispatchers.IO) { keep(page) } }
             universes.reload()
         }
     }

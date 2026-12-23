@@ -100,7 +100,7 @@ private val SORTS = listOf(Sort.POPULARITY to "Populaires", Sort.DATE to "Récen
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GridScreen(layer: Layer.Grid) {
-    var sort by remember { mutableStateOf(Sort.POPULARITY) }
+    var sort by remember { mutableStateOf(layer.sort) }
     val list = rememberTitles(remember(sort) { Browse(layer.type, layer.genre, sort, whole = true) })
     val titles = list.items
     var chosen by remember { mutableStateOf<Title?>(null) }

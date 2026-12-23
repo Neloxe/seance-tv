@@ -5,8 +5,8 @@ package tv.seance.ui
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -40,14 +39,18 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -65,6 +69,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.transformations
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.seance.core.Details
@@ -262,14 +267,34 @@ fun Stage(
 fun BandRow(band: Band, initial: Boolean = false, start: androidx.compose.ui.unit.Dp = Start, onFocus: (Cell) -> Unit = {}) {
     val density = LocalDensity.current
     val pinned = remember(density, start) { Pinned(with(density) { start.toPx() }) }
+    val memory = LocalMemory.current
+    val focus = LocalFocusManager.current
+    var cells by remember { mutableStateOf(band.cells) }
+    var inside by remember { mutableStateOf(false) }
+    // Dernier élément choisi dans cette rangée, et ce que la page en a retenu.
+    var chosen by remember { mutableStateOf<Pair<String, FocusRequester?>?>(null) }
+    LaunchedEffect(band.cells) {
+        val (key, held) = chosen ?: (null to null)
+        // Un titre refusé laisse la main à son voisin avant de partir, sinon la page remonterait tout en haut.
+        if (key != null && held === memory.last && band.cells.none { it.key == key }) {
+            withTimeoutOrNull(700) { snapshotFlow { inside }.first { it } }
+            if (inside && !focus.moveFocus(FocusDirection.Right)) focus.moveFocus(FocusDirection.Left)
+        }
+        cells = band.cells
+    }
     Column {
         T(band.heading, Type.heading.copy(fontFamily = LocalSkin.current.font), Modifier.padding(start = start, top = 8.dp).height(34.dp).semantics { heading() }, lines = 1)
         CompositionLocalProvider(LocalBringIntoViewSpec provides pinned) {
             LazyRow(
-                Modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = start, end = Edge, bottom = 20.dp),
+                Modifier.onFocusChanged { inside = it.hasFocus }.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = start, end = Edge, bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                itemsIndexed(band.cells, { _, cell -> cell.key }, { _, cell -> cell::class }) { i, cell -> CellView(cell, initial && i == 0) { onFocus(cell) } }
+                itemsIndexed(cells, { _, cell -> cell.key }, { _, cell -> cell::class }) { i, cell ->
+                    CellView(cell, initial && i == 0) {
+                        chosen = cell.key to memory.last
+                        onFocus(cell)
+                    }
+                }
             }
         }
     }

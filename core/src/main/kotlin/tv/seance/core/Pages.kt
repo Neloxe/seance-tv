@@ -30,6 +30,17 @@ suspend fun <T> orElse(fallback: T, load: suspend () -> T): T = try {
     fallback
 }
 
+/** Au-delà, un film n'est plus une nouveauté, même dans une petite bibliothèque. */
+private const val RECENT = 365L
+
+/** Ceux qui passent en salle d'abord, puis les dernières sorties, du plus récent au plus ancien. */
+private fun recentFilms(nowPlaying: List<Title>, newest: List<Title>, now: LocalDate): Row {
+    val playing = nowPlaying.sortedByDescending { it.date.orEmpty() }
+    val known = playing.map { it.key }.toSet()
+    val dates = "${now.minusDays(RECENT)}".."$now"
+    return Row("recent", "Nouveautés et films au cinéma", playing + newest.filter { t -> t.key !in known && t.date.let { it != null && it in dates } })
+}
+
 suspend fun composeHome(catalog: Catalog, shelf: Shelf, now: LocalDate = today()): Page = coroutineScope {
     val popular = shelf.browse(Browse(limit = POOL)).items
     // Rien d'identifié pour l'instant : inutile d'interroger TMDB.
@@ -50,16 +61,14 @@ suspend fun composeHome(catalog: Catalog, shelf: Shelf, now: LocalDate = today()
 
     val s = suggestions.await()
     val rows = withoutRepeats(
-        listOf(Row("trending", "Tendances de la semaine", trending), Row("listed", "Ma liste", opinions.listed), s.season) + s.liked + listOf(
+        listOf(Row("trending", "Tendances de la semaine", trending), Row("listed", "Ma liste", opinions.listed), recentFilms(nowPlaying.await(), movies.await(), now), s.season) + s.liked + listOf(
             s.digital,
             // Avant les rangées plus larges, qui lui prendraient ses quelques films.
             s.director,
             s.mood,
-            Row("nowPlaying", "À l’affiche au cinéma", nowPlaying.await()),
             Row("added", "Ajoutés récemment", added.await()),
             s.gems,
             s.short,
-            Row("movies", "Films les plus récents", movies.await()),
             Row("series", "Séries les plus récentes", series.await()),
             s.decade,
             s.actor,
@@ -81,12 +90,12 @@ suspend fun composeHome(catalog: Catalog, shelf: Shelf, now: LocalDate = today()
     )
 }
 
-/** Un titre n'apparaît que dans la première rangée qui le propose. « Ma liste » reste toujours entière. */
+/** Un titre n'apparaît que dans la première rangée qui le propose. « Ma liste » reste toujours entière, et les nouveautés ne perdent que les titres refusés. */
 fun withoutRepeats(rows: List<Row>, refused: Set<String>): List<Row> {
     val shown = refused.toHashSet()
     return rows.mapNotNull { candidate ->
         val listed = candidate.id == "listed"
-        val items = candidate.items.filter { listed || it.key !in shown }.distinctBy { it.key }.let { if (listed) it else it.take(ROW_SIZE) }
+        val items = candidate.items.filter { listed || it.key !in (if (candidate.id == "recent") refused else shown) }.distinctBy { it.key }.let { if (listed) it else it.take(ROW_SIZE) }
         // Une rangée masquée ne prive pas les suivantes de ses titres.
         if (items.size < if (listed) 1 else MIN_ROW) return@mapNotNull null
         shown += items.map { it.key }
@@ -95,9 +104,15 @@ fun withoutRepeats(rows: List<Row>, refused: Set<String>): List<Row> {
 }
 
 suspend fun composeType(type: MediaType, catalog: Catalog, shelf: Shelf, now: LocalDate = today()): Page {
+    val refused = shelf.read { opinions() }.disliked
+    val recent = if (type != MediaType.MOVIE) null else coroutineScope {
+        val playing = later { orElse(emptyList()) { shelf.owned(catalog.nowPlaying()) } }
+        val newest = orElse(emptyList()) { shelf.browse(Browse(type, sort = Sort.DATE, limit = POOL)).items }
+        recentFilms(playing.await(), newest, now).let { row -> row.copy(items = row.items.filter { it.key !in refused }.distinctBy { it.key }.take(ROW_SIZE)) }
+    }
     val (trending, pools) = coroutineScope {
         val trending = later { orElse(emptyList()) { shelf.owned(catalog.trending()) } }
-        val pools = GENRES.getValue(type).mapAsync { (id) -> shelf.browse(Browse(type, id, limit = GENRE_POOL)).items }
+        val pools = GENRES.getValue(type).mapAsync { (id) -> shelf.browse(Browse(type, id, limit = GENRE_POOL)).items.filter { it.key !in refused } }
         trending.await() to pools
     }
     // Un film d'action et de science-fiction n'ouvre qu'une seule rangée ; les suivantes le renvoient à la fin.
@@ -107,7 +122,7 @@ suspend fun composeType(type: MediaType, catalog: Catalog, shelf: Shelf, now: Lo
         shown += items.map { it.key }
         Row("genre-$id", label, items, id)
     }
-    return Page(composeHeadlines(type, trending, null, catalog, shelf, now), rows.filter { it.items.size >= MIN_ROW })
+    return Page(composeHeadlines(type, trending, null, catalog, shelf, now), (listOfNotNull(recent) + rows).filter { it.items.size >= MIN_ROW })
 }
 
 data class TitleSheet(val details: Details, val similar: List<Title>, val universes: List<UniverseCard>, val opinion: Opinion)
