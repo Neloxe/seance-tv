@@ -122,7 +122,7 @@ data class UniverseLook(
 @Serializable
 data class UniverseCard(
     val key: String, val name: String, val kind: UniverseKind, val count: Int, val backdrop: String?,
-    val collections: List<Int>, val look: UniverseLook?, val seen: Int,
+    val collections: List<Int>, val look: UniverseLook?, val logo: UniverseLogo?, val seen: Int,
     /** Films sortis dans ces collections : possédés, puis total. */
     val films: Pair<Int, Int>? = null
 )

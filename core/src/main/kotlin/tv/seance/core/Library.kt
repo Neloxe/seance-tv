@@ -27,7 +27,7 @@ private const val QUICK_ADDRESS = 8000L
 private const val STILL_COUNTED = 60_000L
 private const val SURVEY_AFTER = 3000L
 
-/** Sagas livrées avec l'app : la première ligne dit de quand elles datent. */
+/** Sagas livrées avec l'app : la première ligne change avec leur contenu. */
 private fun sagas() = Library::class.java.getResourceAsStream("/sagas.txt")!!.bufferedReader()
 
 /** Import, reconnaissance des titres et choix des vidéos. */

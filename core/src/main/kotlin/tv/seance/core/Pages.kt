@@ -162,7 +162,7 @@ suspend fun composeUniverse(key: String, catalog: Catalog, shelf: Shelf): Univer
     // Un titre à vous dont la fiche arrive encore reste affiché parmi les absents, au lieu de disparaître un moment.
     val owned = shelf.read { ownedAmong(dated.map { it.key }, shown = true) }
     val missing = dated.filter { it.key !in owned }.sortedBy { it.date }
-    val layout = layoutOf(STORIES[universe.franchise], universe.items, missing)
+    val layout = layoutOf(STORIES[universe.franchise], universe.items, missing, universe.card.name)
     if (layout !is UniverseLayout.Chapters) return universe.copy(missing = missing, layout = layout)
     val chapters = layout.chapters.mapAsync { c ->
         orElse(c) { catalog.details(c.title.type, c.title.id).let { c.copy(art = it.art, runtime = it.runtime) } }

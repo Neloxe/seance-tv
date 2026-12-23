@@ -195,11 +195,12 @@ class DemandTest {
     @Test fun `montre une saga sans avoir lu ses fiches, avec les films absents`() = runBlocking {
         val store = store(item("1", "A", 1), item("2", "B", 2), item("3", "C", 3), item("4", "D", 4))
         var read = 0
-        val lines = { read++; sequenceOf("50\tMa saga\t/b.jpg\t3\t1,2,3,4,5", "51\tAutre\t\t1\t9") }
+        val lines = { read++; sequenceOf("50\tMa saga\t/b.jpg\t3\t1,2,3,4,5\t/logo.png", "51\tAutre\t\t1\t9") }
         store.loadSagas("a", lines)
         store.loadSagas("a", lines)
         assertEquals(1, read)
         val card = store.universes().single()
+        assertEquals("https://image.tmdb.org/t/p/w500/logo.png", card.logo?.src)
         assertEquals(Triple("saga-50", 4, "https://image.tmdb.org/t/p/w1280/b.jpg"), Triple(card.key, card.count, card.backdrop))
         store.recognize((1..3).map { record(it, "ABC"[it - 1].toString(), 2000 + it) })
         val catalog = TmdbCatalog { path, _ -> obj(if (path == "/collection/50") """{"parts":[${(1..5).joinToString { """{"id":$it,"title":"${"ABCDE"[it - 1]}","release_date":"200$it-01-01","poster_path":"/p"}""" }}]}""" else """{"results":[]}""") }
@@ -305,6 +306,23 @@ class DemandTest {
         file.delete()
     }
 
+    @Test fun `ajoute les logos des sagas à la bibliothèque de la version 3`() {
+        val file = File.createTempFile("seance", ".db").apply { delete() }
+        Store(file.path).run {
+            import(null, item("1", "A", 1), item("2", "B", 2), item("3", "C", 3))
+            loadSagas("avant") { sequenceOf("50\tMa saga\t\t3\t1,2,3") }
+            close()
+        }
+        BundledSQLiteDriver().open(file.path).use { db -> listOf("ALTER TABLE sagas DROP COLUMN logo", "PRAGMA user_version = 3").forEach(db::execSQL) }
+        Store(file.path).run {
+            assertEquals(null, universes().single().logo)
+            loadSagas("après") { sequenceOf("50\tMa saga\t\t3\t1,2,3\t/l.png") }
+            assertTrue(universes().single().logo!!.src.endsWith("/l.png"))
+            close()
+        }
+        file.delete()
+    }
+
     // Univers dont la source ne donne pas tous les identifiants
 
     private val potter = listOf(
@@ -364,7 +382,7 @@ class DemandTest {
 
     @Test fun `reconnaît sans rien demander les films des sagas livrées avec l'app`() {
         val store = store(item("1", "FR - La Guerre des étoiles (1977)"), item("2", "Star Wars (1977) 4K"), item("3", "La Guerre des étoiles"), item("4", "Star Wars (1980)"))
-        store.linkFilms(filmsOf("10\tStar Wars\t\t1\t11\t11|1977|La Guerre des étoiles|Star Wars") + filmsOf("11\tAncienne\t\t1\t12"))
+        store.linkFilms(filmsOf("10\tStar Wars\t\t1\t11\t\t11|1977|La Guerre des étoiles|Star Wars") + filmsOf("11\tAncienne\t\t1\t12"))
         assertEquals(listOf("FR - La Guerre des étoiles (1977)", "Star Wars (1977) 4K"), store.versions(MediaType.MOVIE, 11).map { it.name }.sorted())
     }
 }

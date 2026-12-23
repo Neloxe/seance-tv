@@ -83,9 +83,36 @@ class PagesTest {
         fun films(saga: Int, count: Int) = (1..count).map { Member("movie-${saga * 100 + it}", saga, "Saga $saga", 1.0, null) }
         val known = mapOf(1 to Saga(5.0, 3), 2 to Saga(50.0, 3), 3 to Saga(48.0, 12), 4 to Saga(48.0, 4))
         assertEquals(listOf(2, 4, 3, 1), buildUniverses((1..4).flatMap { films(it, 3) }, emptyList(), known).map { it.collections.single() })
-        val cards = listOf("Les Évadés", "Évadés du bagne", "Autre").mapIndexed { i, name -> UniverseCard("u$i", name, UniverseKind.SAGA, 3, null, listOf(i), null, 0) }
+        val cards = listOf("Les Évadés", "Évadés du bagne", "Autre").mapIndexed { i, name -> UniverseCard("u$i", name, UniverseKind.SAGA, 3, null, listOf(i), null, null, 0) }
         assertEquals(listOf("Évadés du bagne", "Les Évadés"), findUniverses(cards, "evades").map { it.name })
         assertEquals(listOf("Évadés du bagne"), findUniverses(cards, "bagne évadés").map { it.name })
+    }
+
+    @Test fun `présente seul une saga sans récit écrit`() {
+        fun name(saga: String, title: String) = chapterName(title, saga)
+        assertEquals("Bienvenue dans la jungle" to null, name("Jumanji", "Jumanji : Bienvenue dans la jungle"))
+        assertEquals("Next level" to 3, name("Jumanji", "Jumanji 3: next level"))
+        assertEquals("2e partie" to null, name("Le Parrain", "Le Parrain, 2e partie"))
+        assertEquals("Gladiator II" to 2, name("Gladiator", "Gladiator II"))
+        assertEquals("Aladdin et le Roi des voleurs" to null, name("Aladdin", "Aladdin et le Roi des voleurs"))
+        assertEquals("À l’aube" to null, name("Évadés", "Les Evadés - À l’aube"))
+        fun film(id: Int, date: String?, title: String = "Film $id") = Title(id, MediaType.MOVIE, title, "", null, null, date, null)
+        val short = layoutFrom("Saga", listOf(film(3, "2030-01-01"), film(1, "1999-01-01"), film(2, "2005-01-01"))) as UniverseLayout.Chapters
+        assertEquals("La saga en trois films", short.heading)
+        assertEquals(listOf(1 to "1", 2 to "2", 3 to "3"), short.chapters.map { it.title.id to it.mark })
+        val ocean = layoutFrom("Ocean", listOf(film(1, "2001-01-01", "Ocean 11"), film(2, "2004-01-01", "Ocean 12"))) as UniverseLayout.Chapters
+        assertEquals(listOf("2001", "2004"), ocean.chapters.map { it.mark })
+        val long = layoutFrom("Saga", (0..8).map { film(it, "${1975 + it * 2}-01-01") } + film(50, null)) as UniverseLayout.Eras
+        assertEquals(listOf("Années 1970" to 3, "Années 1980" to 5, "Années 1990" to 1, "Sans date" to 1), long.eras.map { it.name to it.items.size })
+    }
+
+    @Test fun `tire la teinte d'une image`() {
+        fun image(vararg parts: Pair<Int, Int>) = parts.flatMap { (n, color) -> List(n) { color } }.toIntArray()
+        val blue = lookOf(image(90 to 0x5A5A5A, 10 to 0x1428C8))!!.color
+        assertEquals(true, blue.takeLast(2).toInt(16) > 70 && blue.substring(1, 3).toInt(16) < 40)
+        assertEquals(null, lookOf(image(100 to 0x505254)))
+        val red = lookOf(image(50 to 0xFA000A, 50 to 0xFA0A00))!!.color
+        assertEquals(true, red.substring(1, 3).toInt(16) > 70 && red.takeLast(2).toInt(16) < 40)
     }
 
     @Test fun `un univers montre ce qui lui manque`() = runBlocking {

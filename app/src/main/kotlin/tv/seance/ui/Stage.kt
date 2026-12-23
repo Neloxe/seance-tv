@@ -94,7 +94,7 @@ sealed interface Cell {
         override val key get() = title.key
     }
     /** Panneau numéroté. */
-    class Panel(val title: Title, val name: String, val mark: String, val part: String?, val art: String?, val reason: String, val absent: Boolean) : Cell {
+    class Panel(val title: Title, val name: String, val mark: String, val part: String?, val art: String?, val reason: String?, val absent: Boolean) : Cell {
         override val key get() = title.key
     }
     /** Image en largeur, avec sa légende et l'avancement. */
@@ -365,14 +365,14 @@ private fun PanelTile(cell: Cell.Panel, initial: Boolean, onFocus: () -> Unit) {
     val state = LocalApp.current.state
     val skin = LocalSkin.current
     Tile(
-        { if (cell.absent) state.say(cell.reason) else state.push(tv.seance.Layer.Sheet(cell.title)) }, Modifier.width(150.dp).height(172.dp), "${cell.name}, ${cell.title.title}",
+        { if (cell.absent) state.say(cell.reason!!) else state.push(tv.seance.Layer.Sheet(cell.title)) }, Modifier.width(150.dp).height(172.dp), setOf(cell.name, cell.title.title).joinToString(", "),
         onLongClick = { if (!cell.absent) state.menu = cell.title }, initial = initial, onFocus = onFocus
     ) {
         Box(Modifier.fillMaxSize().background(Panel))
         AsyncImage(cell.art ?: cell.title.poster, null, Modifier.fillMaxSize().alpha(if (cell.absent) 0.38f else 1f), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, colorFilter = if (cell.absent) Grey else null)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Night)))
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-            T(cell.mark, Type.hero.copy(fontFamily = skin.font), color = skin.accent, lines = 1)
+            T(cell.mark, (if (cell.mark.length > 2) Type.title else Type.hero).copy(fontFamily = skin.font), color = skin.accent, lines = 1)
             cell.part?.let { T(it, Type.small, lines = 1) }
         }
     }

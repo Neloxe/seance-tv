@@ -42,8 +42,8 @@ val STORIES: Map<String, Story> get() = recipes.stories
 /** Film de saga assez connu pour que son nom et son année suffisent à le reconnaître. */
 data class SagaFilm(val id: Int, val year: String, val names: List<String>)
 
-/** « 11|1977|La Guerre des étoiles|Star Wars », après les cinq premières colonnes d'une ligne de sagas.txt. Une liste plus ancienne n'en a pas. */
-fun filmsOf(line: String): List<SagaFilm> = line.split('\t').drop(5).map { film ->
+/** « 11|1977|La Guerre des étoiles|Star Wars », après les six premières colonnes d'une ligne de sagas.txt. */
+fun filmsOf(line: String): List<SagaFilm> = line.split('\t').drop(6).map { film ->
     film.split('|').let { SagaFilm(it[0].toInt(), it[1], it.drop(2)) }
 }
 
@@ -53,7 +53,8 @@ data class Member(val key: String, val collectionId: Int?, val collectionName: S
 data class Group(
     val key: String, val name: String, val kind: UniverseKind, val franchise: Franchise?, val collections: List<Int>,
     /** Du plus au moins populaire. */
-    val members: List<Member>
+    val members: List<Member>,
+    val logo: UniverseLogo? = franchise?.look?.logo
 )
 
 private const val MIN_PREPARED = 2
@@ -63,8 +64,8 @@ private val SAGA_SUFFIX = Regex("(?i)\\s*(?:[\\-–:]\\s*|\\()?(?:la\\s+)?(?:sag
 /** « Le Parrain - Saga » → « Le Parrain ». */
 fun sagaName(name: String): String = SAGA_SUFFIX.replace(name, "").trim().ifEmpty { name }
 
-/** Une saga livrée avec l'app ; `total` : ses films, possédés ou non. */
-class Saga(val popularity: Double, val total: Int)
+/** Une saga livrée avec l'app ; `total` : ses films, possédés ou non ; `logo` : celui d'un film qui porte le même nom. */
+class Saga(val popularity: Double, val total: Int, val logo: String? = null)
 
 /** Les sagas les plus connues d'abord. À notoriété proche, une saga complète passe devant une saga entamée. */
 private fun weightOf(group: Group, saga: Saga?): Double =
@@ -82,7 +83,7 @@ fun buildUniverses(owned: List<Member>, franchises: List<Franchise>, sagasById: 
     // Une collection déjà couverte par un univers préparé ne donne pas une seconde tuile.
     val covered = prepared.flatMap { it.collections }.toSet()
     val sagas = byCollection.filterKeys { it !in covered }.map { (id, members) ->
-        Group("saga-$id", sagaName(members.first().collectionName ?: ""), UniverseKind.SAGA, null, listOf(id), members)
+        Group("saga-$id", sagaName(members.first().collectionName ?: ""), UniverseKind.SAGA, null, listOf(id), members, sagasById[id]?.logo?.let { UniverseLogo(it) })
     }
     return prepared.filter { it.members.size >= MIN_PREPARED } + sagas.filter { it.members.size >= MIN_SAGA }.sortedByDescending { weightOf(it, sagasById[it.collections.first()]) }
 }
@@ -101,9 +102,12 @@ fun pickBackdrops(universes: List<Group>): Map<String, String?> {
 
 private const val REST = "Autres récits"
 
-/** Présentation d'un univers. Les titres manquants y tiennent leur place, sauf dans un groupe dont on ne possède rien. */
-fun layoutOf(story: Story?, items: List<Title>, missing: List<Title> = emptyList()): UniverseLayout? {
-    if (story == null) return null
+/**
+ * Présentation d'un univers. Les titres manquants y tiennent leur place, sauf dans un groupe dont on ne possède rien.
+ * `saga` : son nom, pour le présenter même sans récit écrit.
+ */
+fun layoutOf(story: Story?, items: List<Title>, missing: List<Title> = emptyList(), saga: String? = null): UniverseLayout? {
+    if (story == null) return saga?.let { layoutFrom(it, items + missing) }
     val mine = items.map { it.key }.toSet()
     val all = (items + missing).associateBy { it.key }
     val left = LinkedHashMap(all)

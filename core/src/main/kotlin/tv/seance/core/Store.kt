@@ -17,7 +17,7 @@ import java.time.LocalDate
  * titles  : les fiches TMDB déjà affichées. Plusieurs œuvres (VF, 4K…) peuvent mener à la même. `owned` : on la possède
  *           vraiment ; la colonne est tenue à jour à chaque écriture, car une télé recalcule lentement.
  * feeds   : jusqu'où les listes de TMDB ont été lues.
- * sagas, saga_films : toutes les sagas de TMDB, livrées avec l'app ; `saga_edition` dit de quand elles datent.
+ * sagas, saga_films : toutes les sagas de TMDB, livrées avec l'app ; `saga_edition` dit lesquelles sont déjà écrites.
  * opinions : « Ma liste », « J'aime » et « Pas pour moi ». Gardées même si le titre quitte la bibliothèque.
  * progress : où l'on en est, par film ou épisode (saison et épisode à 0 pour un film).
  * episodes : épisodes connus des séries ouvertes ou suivies, et depuis quand.
@@ -37,7 +37,7 @@ private const val SINCE_3 = """
   CREATE TABLE feeds (
     key TEXT PRIMARY KEY, page INTEGER NOT NULL, found INTEGER NOT NULL, barren INTEGER NOT NULL, done INTEGER NOT NULL, at INTEGER NOT NULL
   ) WITHOUT ROWID;
-  CREATE TABLE sagas (id INTEGER PRIMARY KEY, name TEXT NOT NULL, backdrop TEXT, popularity REAL NOT NULL);
+  CREATE TABLE sagas (id INTEGER PRIMARY KEY, name TEXT NOT NULL, backdrop TEXT, popularity REAL NOT NULL, logo TEXT);
   CREATE TABLE saga_films (film_id INTEGER PRIMARY KEY, saga_id INTEGER NOT NULL);
   CREATE TABLE saga_edition (edition TEXT NOT NULL);
   CREATE INDEX works_name ON works (type, name, year);
@@ -81,7 +81,7 @@ private const val SCHEMA = """
   CREATE INDEX titles_date ON titles (type, date DESC) WHERE owned = 1;
   CREATE VIEW owned AS SELECT * FROM titles WHERE owned = 1;
   $SINCE_3"""
-private const val VERSION = 3
+private const val VERSION = 4
 
 /** À augmenter quand on retient plus de choses d'une liste : les sources sont alors relues d'elles-mêmes. */
 private const val READING = 1
@@ -176,6 +176,8 @@ class Store(path: String) {
         val version = one("PRAGMA user_version") { it.long("user_version") }!!
         if (version < VERSION) transaction {
             if (version == 0L) script(SCHEMA)
+            // Les logos des sagas ; la liste livrée avec cette version les remplit.
+            else if (version == 3L) db.execSQL("ALTER TABLE sagas ADD COLUMN logo TEXT")
             else {
                 if (version == 1L) db.execSQL("ALTER TABLE works ADD COLUMN clue TEXT")
                 splitWorks()
@@ -492,14 +494,15 @@ class Store(path: String) {
         groups = null
     }
 
-    /** Sagas livrées avec l'app, écrites une fois par version. `lines` : numéro, nom, image, popularité et films, séparés par des tabulations. */
+    /** Sagas livrées avec l'app, écrites une fois par version. `lines` : numéro, nom, image, popularité, films et logo, séparés par des tabulations. */
     fun loadSagas(edition: String, lines: () -> Sequence<String>) {
         if (one("SELECT edition FROM saga_edition") { it.text("edition") } == edition) return
         transaction {
             for (table in listOf("sagas", "saga_films", "saga_edition")) db.execSQL("DELETE FROM $table")
             for (line in lines()) {
-                val (id, name, backdrop, popularity, films) = line.split('\t')
-                repeated("INSERT INTO sagas (id, name, backdrop, popularity) VALUES (?, ?, ?, ?)", id.toInt(), name, backdrop.ifEmpty { null }, popularity.toDouble())
+                val fields = line.split('\t')
+                val (id, name, backdrop, popularity, films) = fields
+                repeated("INSERT INTO sagas (id, name, backdrop, popularity, logo) VALUES (?, ?, ?, ?, ?)", id.toInt(), name, backdrop.ifEmpty { null }, popularity.toDouble(), fields.getOrNull(5)?.ifEmpty { null })
                 for (film in films.split(',')) repeated("INSERT OR REPLACE INTO saga_films (film_id, saga_id) VALUES (?, ?)", film.toInt(), id.toInt())
             }
             run("INSERT INTO saga_edition (edition) VALUES (?)", edition)
@@ -711,7 +714,7 @@ class Store(path: String) {
         ) {
             Member("${it.text("type")}-${it.int("tmdb_id")}", if (it.has("collection_id")) it.int("collection_id") else null, it.textOrNull("collection_name"), it.double("popularity"), it.textOrNull("backdrop"))
         }
-        val sagas = all("SELECT s.id, s.popularity, COUNT(*) AS n FROM saga_films f JOIN sagas s ON s.id = f.saga_id GROUP BY s.id") { it.int("id") to Saga(it.double("popularity"), it.int("n")) }.toMap()
+        val sagas = all("SELECT s.id, s.popularity, s.logo, COUNT(*) AS n FROM saga_films f JOIN sagas s ON s.id = f.saga_id GROUP BY s.id") { it.int("id") to Saga(it.double("popularity"), it.int("n"), it.textOrNull("logo")?.let { path -> LOGO_IMAGES + path }) }.toMap()
         buildUniverses(members, FRANCHISES, sagas)
     }.also { groups = it }
 
@@ -723,7 +726,7 @@ class Store(path: String) {
     ) { "${it.text("type")}-${it.int("tmdb_id")}" to if (it.int("total") > 0 && it.int("done") >= it.int("total")) Seen.SEEN else Seen.STARTED }.toMap()
 
     private fun card(g: Group, states: Map<String, Seen>, backdrop: String?): UniverseCard =
-        UniverseCard(g.key, g.name, g.kind, g.members.size, backdrop, g.collections, g.franchise?.look, g.members.count { states[it.key] == Seen.SEEN })
+        UniverseCard(g.key, g.name, g.kind, g.members.size, backdrop, g.collections, g.franchise?.look, g.logo, g.members.count { states[it.key] == Seen.SEEN })
 
     fun universes(): List<UniverseCard> {
         val all = groups()
@@ -738,7 +741,7 @@ class Store(path: String) {
         val states = states()
         val items = found.members.mapNotNull { titleOf(it.key) }.sortedBy { it.date ?: "9999" }
         val keys = items.map { it.key }.toSet()
-        val layout = layoutOf(STORIES[found.franchise?.id], items)
+        val layout = layoutOf(STORIES[found.franchise?.id], items, saga = found.name)
         val ordered = if (layout is UniverseLayout.Chapters) layout.chapters.map { it.title } + items else items
         val unseen = ordered.firstOrNull { states[it.key] != Seen.SEEN }
         return Universe(
@@ -855,6 +858,7 @@ class Store(path: String) {
     private companion object {
         val LANGUAGE_ORDER = listOf("fr", "multi", null, "vost", "vo", "en")
         const val SAGA_IMAGES = "https://image.tmdb.org/t/p/w1280"
+private const val LOGO_IMAGES = "https://image.tmdb.org/t/p/w500"
         const val OWNED = "EXISTS (SELECT 1 FROM works w WHERE w.type = titles.type AND w.tmdb_id = titles.tmdb_id AND w.status = 'MATCHED' AND w.present = 1)"
     }
 }

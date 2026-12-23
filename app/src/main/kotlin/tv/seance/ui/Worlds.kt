@@ -23,9 +23,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tv.seance.Layer
 import tv.seance.core.MediaType
 import tv.seance.core.PlayTarget
@@ -36,7 +44,9 @@ import tv.seance.core.Title
 import tv.seance.core.Universe
 import tv.seance.core.UniverseCard
 import tv.seance.core.UniverseLayout
+import tv.seance.core.UniverseLook
 import tv.seance.core.composeUniverse
+import tv.seance.core.lookOf
 import tv.seance.core.sized
 import tv.seance.core.today
 import tv.seance.message
@@ -53,7 +63,7 @@ fun worldSummary(u: Universe): String {
 }
 
 @Composable
-fun WorldTitle(card: UniverseCard, height: Int) = LogoOr(card.look?.logo?.src, card.look?.logo, Modifier.widthIn(max = 340.dp).height(height.dp), Alignment.BottomStart) {
+fun WorldTitle(card: UniverseCard, height: Int) = LogoOr(card.logo?.src, card.logo, Modifier.widthIn(max = 340.dp).height(height.dp), Alignment.BottomStart) {
     T(card.name, Type.hero.copy(fontFamily = LocalSkin.current.font), lines = 2)
 }
 
@@ -62,15 +72,40 @@ fun WorldProgress(card: UniverseCard, modifier: Modifier) {
     if (card.seen > 0) ProgressLine(card.seen.toFloat() / card.count, modifier.width(200.dp))
 }
 
+/** Déjà calculées : une page s'ouvre avec les couleurs de sa tuile. */
+private val LOOKS = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<UniverseLook>>()
+
+/** Couleurs choisies pour l'univers, ou tirées de son image. */
+@Composable
+fun rememberLook(card: UniverseCard): UniverseLook? {
+    card.look?.let { return it }
+    val src = card.backdrop?.sized("w300") ?: return null
+    val context = LocalContext.current
+    var look by remember(src) { mutableStateOf(LOOKS[src]) }
+    LaunchedEffect(src) {
+        if (look != null) return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(src).size(48, 27).allowHardware(false).build()
+        // Image absente ou hors ligne : on réessaiera la prochaine fois.
+        val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image ?: return@LaunchedEffect
+        look = withContext(Dispatchers.Default) {
+            val bitmap = image.toBitmap()
+            val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
+            java.util.Optional.ofNullable(lookOf(pixels))
+        }.also { LOOKS[src] = it }
+    }
+    return look?.orElse(null)
+}
+
 @Composable
 fun WorldTile(card: UniverseCard, modifier: Modifier, initial: Boolean, onFocus: () -> Unit) {
     val state = LocalApp.current.state
-    val tint = card.look?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Line
+    val look = rememberLook(card)
+    val tint = look?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Line
     Tile({ state.push(Layer.Universe(card)) }, modifier.aspectRatio(16 / 9f), "${card.name}, ${worldFacts(card)}", initial = initial, onFocus = onFocus) {
         Box(Modifier.fillMaxSize().background(tint))
-        AsyncImage(card.backdrop?.sized("w780"), null, Modifier.fillMaxSize().alpha(0.34f), contentScale = ContentScale.Crop, colorFilter = if (card.look == null) null else Grey)
+        AsyncImage(card.backdrop?.sized("w780"), null, Modifier.fillMaxSize().alpha(0.34f), contentScale = ContentScale.Crop, colorFilter = if (look == null) null else Grey)
         Box(Modifier.align(Alignment.Center).padding(12.dp)) {
-            LogoOr(card.look?.logo?.src, card.look?.logo, Modifier.width(156.dp).height(66.dp), Alignment.Center) {
+            LogoOr(card.logo?.src, card.logo, Modifier.width(156.dp).height(66.dp), Alignment.Center) {
                 T(card.name, Type.heading, lines = 2, align = TextAlign.Center)
             }
         }
@@ -122,7 +157,8 @@ fun UniverseScreen(card: UniverseCard) {
         }
     }
     val u = universe ?: return if (error != null) Message(Scenes.broken, "Cet univers n’est plus disponible", error!!, "Réessayer") { attempt++ } else Waiting()
-    val skin = remember(card.key) { skinOf(card.look, u.franchise) }
+    val look = rememberLook(u.card)
+    val skin = remember(card.key, look) { skinOf(look, u.franchise) }
     val bands = remember(u) { bandsOf(u, state) }
     CompositionLocalProvider(LocalSkin provides skin) { Stage(bands, cover = u) }
 }
@@ -157,7 +193,7 @@ private fun bandsOf(u: Universe, state: tv.seance.AppState): List<Band> {
             is UniverseLayout.Chapters -> {
                 add(Band("chapitres", layout.heading, layout.chapters.map { c ->
                     val gone = c.title.key in missing
-                    Cell.Panel(c.title, c.name, c.mark, c.part, c.art, if (gone) release(c.title) else c.name, gone)
+                    Cell.Panel(c.title, c.name, c.mark, c.part, c.art, if (gone) release(c.title) else c.name.takeIf { it != c.title.title }, gone)
                 }))
                 layout.groups.forEach { g -> add(Band("groupe-${g.name}", g.name, g.items.map { poster(it, null) })) }
             }
