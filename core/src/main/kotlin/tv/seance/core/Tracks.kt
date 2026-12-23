@@ -24,10 +24,10 @@ fun trackLanguage(code: String?, title: String?): String? {
     return known ?: title?.let(::languageIn)?.takeIf { it.length == 2 && it != "vo" }
 }
 
-private fun spoken(code: String): String? = Locale.forLanguageTag(ISO[code] ?: code).getDisplayLanguage(Locale.FRENCH)
+private fun spoken(code: String): String? = Locale.forLanguageTag(OLD_CODES[code] ?: code).getDisplayLanguage(Locale.FRENCH)
     .takeIf { it.isNotEmpty() && !it.equals(code, ignoreCase = true) }?.replaceFirstChar { it.uppercase() }
 /** Anciens codes à trois lettres, que Java ne traduit pas. */
-private val ISO = mapOf(
+internal val OLD_CODES = mapOf(
     "fre" to "fr", "fra" to "fr", "ger" to "de", "deu" to "de", "dut" to "nl", "chi" to "zh", "cze" to "cs", "gre" to "el", "rum" to "ro",
     "per" to "fa", "slo" to "sk", "ice" to "is", "alb" to "sq", "arm" to "hy", "baq" to "eu", "bur" to "my", "geo" to "ka", "mac" to "mk", "may" to "ms", "tib" to "bo", "wel" to "cy"
 )

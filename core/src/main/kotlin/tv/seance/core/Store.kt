@@ -69,7 +69,7 @@ private const val SCHEMA = """
   CREATE TABLE progress (
     type TEXT NOT NULL, tmdb_id INTEGER NOT NULL, season INTEGER NOT NULL, episode INTEGER NOT NULL,
     position REAL NOT NULL, duration REAL NOT NULL, done INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0,
-    version TEXT NOT NULL, at INTEGER NOT NULL,
+    version TEXT NOT NULL, at INTEGER NOT NULL, picked INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (type, tmdb_id, season, episode)
   ) WITHOUT ROWID;
   CREATE TABLE episodes (
@@ -81,7 +81,7 @@ private const val SCHEMA = """
   CREATE INDEX titles_date ON titles (type, date DESC) WHERE owned = 1;
   CREATE VIEW owned AS SELECT * FROM titles WHERE owned = 1;
   $SINCE_3"""
-private const val VERSION = 4
+private const val VERSION = 5
 
 /** À augmenter quand on retient plus de choses d'une liste : les sources sont alors relues d'elles-mêmes. */
 private const val READING = 1
@@ -176,11 +176,13 @@ class Store(path: String) {
         val version = one("PRAGMA user_version") { it.long("user_version") }!!
         if (version < VERSION) transaction {
             if (version == 0L) script(SCHEMA)
-            // Les logos des sagas ; la liste livrée avec cette version les remplit.
-            else if (version == 3L) db.execSQL("ALTER TABLE sagas ADD COLUMN logo TEXT")
             else {
                 if (version == 1L) db.execSQL("ALTER TABLE works ADD COLUMN clue TEXT")
-                splitWorks()
+                if (version < 3) splitWorks()
+                // Les logos des sagas ; la liste livrée avec cette version les remplit.
+                else if (version == 3L) db.execSQL("ALTER TABLE sagas ADD COLUMN logo TEXT")
+                // Version 5 : une version choisie à la main se distingue d'une version prise d'office.
+                db.execSQL("ALTER TABLE progress ADD COLUMN picked INTEGER NOT NULL DEFAULT 0")
             }
             db.execSQL("PRAGMA user_version = $VERSION")
         }
@@ -782,22 +784,22 @@ class Store(path: String) {
         Version(it.text("key"), it.long("work_id"), it.text("name"), it.text("source"), it.textOrNull("language") ?: languageOfName(it.text("name")), it.textOrNull("category"))
     }.sortedBy { v -> LANGUAGE_ORDER.indexOf(v.language).let { if (it < 0) LANGUAGE_ORDER.size else it } }
 
-    /** Version lue en dernier, si elle existe encore. */
-    fun lastVersion(type: MediaType, id: Int): String? =
-        one("SELECT version FROM progress WHERE type = ? AND tmdb_id = ? ORDER BY at DESC LIMIT 1", type, id) { it.text("version") }
-            ?.takeIf { last -> versions(type, id).any { it.key == last } }
+    /** Version lue en dernier, si elle existe encore ; vrai si on l'avait choisie à la main. */
+    fun lastVersion(type: MediaType, id: Int): Pair<String, Boolean>? =
+        one("SELECT version, picked FROM progress WHERE type = ? AND tmdb_id = ? ORDER BY at DESC LIMIT 1", type, id) { it.text("version") to it.flag("picked") }
+            ?.takeIf { (last) -> versions(type, id).any { it.key == last } }
 
     fun progressOf(type: MediaType, id: Int): List<EpisodeProgress> =
         all("SELECT * FROM progress WHERE type = ? AND tmdb_id = ? ORDER BY at DESC", type, id) {
             EpisodeProgress(it.int("season"), it.int("episode"), Progress(it.double("position"), it.double("duration"), it.flag("done")), it.long("at"))
         }
 
-    fun saveProgress(target: PlayTarget, version: String, position: Double, duration: Double) {
+    fun saveProgress(target: PlayTarget, version: String, position: Double, duration: Double, picked: Boolean = false) {
         if (duration <= 0 || position < MIN_POSITION) return
         val done = position / duration >= WATCHED
         run(
-            "INSERT OR REPLACE INTO progress (type, tmdb_id, season, episode, position, duration, done, version, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            target.type, target.id, target.season, target.episode, if (done) 0.0 else position, duration, done, version, System.currentTimeMillis()
+            "INSERT OR REPLACE INTO progress (type, tmdb_id, season, episode, position, duration, done, version, picked, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            target.type, target.id, target.season, target.episode, if (done) 0.0 else position, duration, done, version, picked, System.currentTimeMillis()
         )
     }
 

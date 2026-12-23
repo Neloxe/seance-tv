@@ -2,6 +2,9 @@
 
 package tv.seance.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
 import android.app.Activity
 import android.view.KeyEvent
 import android.view.SurfaceView
@@ -84,7 +87,12 @@ import tv.seance.core.PlayTarget
 import tv.seance.core.SeanceError
 import tv.seance.core.RawTrack
 import tv.seance.core.SourceClient
+import tv.seance.core.Wish
+import tv.seance.core.lack
+import tv.seance.core.missingText
 import tv.seance.core.nameTracks
+import tv.seance.core.trackLanguage
+import tv.seance.core.wishFor
 import tv.seance.message
 import java.util.concurrent.TimeUnit
 
@@ -95,8 +103,13 @@ private const val RETRY_DELAY = 2500L
 /** Au-delà, une autre source ne changera rien. */
 private const val RELAYS = 3
 private const val WATCHED = 0.93
+/** Fichiers ouverts pour rien, et temps passé, avant de se contenter d'une autre langue. */
+private const val MISSES = 4
+private const val SEARCH_FOR = 15_000L
+/** Le temps de lire l'avertissement sans gêner le film. */
+private const val NOTE_FOR = 9000L
 
-private fun build(app: SeanceApp, context: android.content.Context, original: Boolean): ExoPlayer {
+private fun build(app: SeanceApp, context: android.content.Context): ExoPlayer {
     val http = app.http.newBuilder().cache(null).readTimeout(20, TimeUnit.SECONDS).build()
     val source = OkHttpDataSource.Factory(http).setUserAgent(SourceClient.USER_AGENT)
     // Le décodeur de la télé d'abord ; ffmpeg prend le relais pour les sons qu'elle ne connaît pas (AC3, DTS…).
@@ -105,20 +118,28 @@ private fun build(app: SeanceApp, context: android.content.Context, original: Bo
     val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1500, 4000).setTargetBufferBytes(80 shl 20).setPrioritizeTimeOverSizeThresholds(false).build()
     return ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(source).setLoadErrorHandlingPolicy(Refusals)).setLoadControl(load)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .setHandleAudioBecomingNoisy(true).build().apply {
-            trackSelectionParameters = trackSelectionParameters.buildUpon().run {
-                if (original) {
-                    setPreferredAudioLanguages("en", "ja", "ko", "es", "it", "de")
-                    setPreferredTextLanguages("fr")
-                } else {
-                    setPreferredAudioLanguages("fr")
-                    // Sous-titres seulement si l'on choisit d'en mettre, ou s'ils sont forcés (passages en langue étrangère).
-                    setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                }
-                build()
-            }
-        }
+        .setHandleAudioBecomingNoisy(true).build()
 }
+
+/** Pistes de départ : la langue voulue, sinon la plus proche. Des sous-titres d'office si l'on n'entend pas la langue qu'on lit. */
+private fun ExoPlayer.prefer(wish: Wish, heard: Boolean) {
+    val read = if (wish.subtitled) "fr" else wish.target
+    // Une version originale en français se passe de sous-titres.
+    val subtitles = !heard || wish.subtitled && wish.target != "fr"
+    trackSelectionParameters = trackSelectionParameters.buildUpon().run {
+        setPreferredAudioLanguages(*(listOf(wish.target, wish.original) + if (wish.target == null) listOf("en", "ja", "ko", "es", "it", "de") else listOf("en")).filterNotNull().distinct().toTypedArray())
+        setPreferredTextLanguages(*(if (subtitles) listOfNotNull(read, "fr").distinct() else emptyList()).toTypedArray())
+        // Sinon, sous-titres seulement si l'on choisit d'en mettre, ou s'ils sont forcés (passages en langue étrangère).
+        setIgnoredTextSelectionFlags(if (subtitles) 0 else C.SELECTION_FLAG_DEFAULT)
+        build()
+    }
+}
+
+/** Langue de chaque piste que la télé sait lire ; null quand le fichier ne la dit pas. */
+private fun languages(tracks: Tracks): List<String?> = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
+    (0 until group.length).filter { group.isTrackSupported(it, true) }.map { i -> group.getTrackFormat(i).let { trackLanguage(it.language, it.label) } }
+}
+private fun chosen(tracks: Tracks, type: Int): Format? = tracks.groups.filter { it.type == type }.firstNotNullOfOrNull { group -> (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat) }
 
 private class Track(val label: String, val detail: String, val chosen: Boolean, val override: TrackSelectionOverride)
 
@@ -151,7 +172,7 @@ fun PlayerScreen(layer: Layer.Play) {
     val state = app.state
     val context = LocalContext.current
     val memory = LocalMemory.current
-    val player = remember { build(app, context, app.settings.original) }
+    val player = remember { build(app, context) }
     var target by remember { mutableStateOf(layer.target) }
     var version by remember { mutableStateOf(layer.version) }
     var info by remember { mutableStateOf<PlayInfo?>(null) }
@@ -161,6 +182,13 @@ fun PlayerScreen(layer: Layer.Play) {
     var broken by remember { mutableStateOf<Pair<String, Failure>?>(null) }
     var relays by remember { mutableIntStateOf(0) }
     var force by remember { mutableStateOf(false) }
+    /** Recherche de la langue voulue : fichiers ouverts pour rien, et depuis quand. */
+    var misses by remember { mutableIntStateOf(0) }
+    var since by remember { mutableLongStateOf(0) }
+    var searched by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    /** Une langue choisie dans le volet vaut pour les épisodes suivants. */
+    var own by remember { mutableStateOf(false) }
     var resumeAt by remember { mutableLongStateOf(0) }
     var rendered by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
@@ -184,7 +212,7 @@ fun PlayerScreen(layer: Layer.Play) {
         val current = info ?: return
         val at = player.currentPosition / 1000.0
         val total = player.duration.takeIf { it != C.TIME_UNSET }?.div(1000.0) ?: return
-        app.scope.launch0 { app.library.shelf.read { saveProgress(current.target, current.version, at, total) } }
+        app.scope.launch0 { app.library.shelf.read { saveProgress(current.target, current.version, at, total, current.picked) } }
     }
     fun wake() {
         shown = true
@@ -198,6 +226,9 @@ fun PlayerScreen(layer: Layer.Play) {
         ended = false
         shown = false
         relays = 0
+        misses = 0
+        searched = false
+        note = null
         resumeAt = 0
         target = next
     }
@@ -214,7 +245,26 @@ fun PlayerScreen(layer: Layer.Play) {
                 if (isPlaying) retries = 0
             }
             override fun onRenderedFirstFrame() { rendered = true }
-            override fun onTracksChanged(all: Tracks) { tracks = all }
+            override fun onTracksChanged(all: Tracks) {
+                tracks = all
+                val current = info?.takeIf { !searched && all.groups.isNotEmpty() } ?: return
+                searched = true
+                val found = languages(all)
+                val now = System.currentTimeMillis()
+                if (misses == 0) since = now
+                val stop = misses >= MISSES - 1 || now - since > SEARCH_FOR
+                if (app.library.listen(current, found, stop) && !own) {
+                    misses = if (stop) MISSES else misses + 1
+                    player.stop()
+                    attempt++
+                    return
+                }
+                val wish = (current.wish ?: wishFor(app.settings.audio, null)).takeIf { !own && lack(found, it) > 0 } ?: return
+                // Le son n'est pas celui qu'on voulait : les sous-titres aident, puis l'avertissement les annonce.
+                player.prefer(wish, false)
+                // Une version choisie à la main n'est pas une surprise.
+                if (current.wish != null) note = missingText(wish.choice, chosen(all, C.TRACK_TYPE_AUDIO)?.language)
+            }
             override fun onCues(group: CueGroup) { cues = group }
             override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
             override fun onPlaybackStateChanged(now: Int) {
@@ -228,7 +278,8 @@ fun PlayerScreen(layer: Layer.Play) {
                 val code = httpCode(failure)
                 val spares = relays < RELAYS && (info?.spares ?: 0) > 0
                 // Coupure ou connexion précédente encore ouverte : on réessaie au même endroit avant de déranger.
-                if (retries++ < (if (spares) 1 else 2) && failure.errorCode in 2000..2999 && code != 404) {
+                // Tant que rien n'est à l'écran, une autre source répond plus vite.
+                if (retries++ < (if (!spares) 2 else if (rendered) 1 else 0) && failure.errorCode in 2000..2999 && code != 404) {
                     app.scope.launch0 {
                         delay(RETRY_DELAY)
                         if (player.playerError != null) {
@@ -278,12 +329,15 @@ fun PlayerScreen(layer: Layer.Play) {
         error = null
         try {
             val failed = broken
-            val found = app.library.play(target, version, app.settings.original, failed, force)
-            if (failed != null && found.version != failed.first) state.say("Une autre source a pris le relais")
+            val found = app.library.play(target, layer.version, app.settings.audio, failed, force, misses >= MISSES)
+            if (rendered && failed != null && found.version != failed.first) state.say("Une autre source a pris le relais")
             broken = null
             force = false
             info = found
             version = found.version
+            searched = false
+            note = null
+            if (!own) player.prefer(found.wish ?: wishFor(app.settings.audio, null), true)
             val item = MediaItem.Builder().setUri(found.url).setMediaMetadata(MediaMetadata.Builder().setTitle(found.title).setSubtitle(found.label).build()).build()
             player.setMediaItem(item, if (resumeAt > 0) resumeAt else (found.start * 1000).toLong())
             player.playWhenReady = true
@@ -312,6 +366,11 @@ fun PlayerScreen(layer: Layer.Play) {
             delay(HIDE_AFTER)
             shown = false
         }
+    }
+    LaunchedEffect(note, rendered) {
+        if (note == null || !rendered) return@LaunchedEffect
+        delay(NOTE_FOR)
+        note = null
     }
     LaunchedEffect(seeking) {
         val to = seeking ?: return@LaunchedEffect
@@ -395,9 +454,15 @@ fun PlayerScreen(layer: Layer.Play) {
                 onNext = current.next?.let { next -> { go(target.copy(season = next.season, episode = next.episode)) } }
             )
         }
+        AnimatedVisibility(note != null && rendered && error == null && !ended && !panel, Modifier.align(Alignment.TopCenter).padding(top = EdgeY + 8.dp), fadeIn(), fadeOut()) {
+            val text = remember { note }
+            val subtitled = chosen(tracks, C.TRACK_TYPE_TEXT) != null
+            T((text ?: "").let { if (subtitled) it.removeSuffix(".") + ", avec des sous-titres." else it }, Type.body, Modifier.widthIn(max = 560.dp).background(Night.copy(alpha = 0.92f), RoundedCornerShape(10.dp)).padding(18.dp, 12.dp), align = TextAlign.Center)
+        }
         if (panel) {
             CompositionLocalProvider(LocalMemory provides remember { Memory() }) {
                 TrackPanel(tracks, player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT), { override ->
+                    own = true
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(override.type, false).setOverrideForType(override).apply {
                         // L'épisode suivant garde cette langue.
                         val chosen = override.mediaTrackGroup.getFormat(override.trackIndices.first()).language

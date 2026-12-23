@@ -148,7 +148,7 @@ class LibraryTest {
         assertEquals(1, store.resumeList().single().episode)
         store.saveProgress(PlayTarget(MediaType.TV, 5, 1, 1), version, 2990.0, 3000.0)
         assertEquals(2, store.resumeList().single().episode)
-        assertEquals(version, store.lastVersion(MediaType.TV, 5))
+        assertEquals(version to false, store.lastVersion(MediaType.TV, 5))
         Thread.sleep(5)
         store.saveEpisodes(5, listOf(EpisodeStream(1, 4, "", null)))
         assertEquals(4, store.fresh().single().episode)
@@ -158,8 +158,10 @@ class LibraryTest {
 
     @Test fun `préfère la version française, puis la qualité adaptée à la télé`() {
         val versions = listOf("Dune VOSTFR", "Dune MULTI 4K", "Dune FR").mapIndexed { i, name -> Version("1/$i", i.toLong(), name, "a") }
-        assertEquals("Dune FR", preferred(versions)?.name)
-        assertEquals("Dune MULTI 4K", preferred(versions, uhd = true)?.name)
-        assertEquals("Dune VOSTFR", preferred(versions, original = true)?.name)
+        fun first(audio: AudioChoice, original: String? = "en", uhd: Boolean = false) = rankVersions(versions, wishFor(audio, original), uhd = uhd).first().version.let { key -> versions.first { it.key == key }.name }
+        assertEquals("Dune FR", first(AudioChoice.FR))
+        assertEquals("Dune MULTI 4K", first(AudioChoice.FR, uhd = true))
+        assertEquals(listOf("Dune VOSTFR", "Dune VOSTFR", "Dune FR"), listOf("en", null, "fr").map { first(AudioChoice.ORIGINAL, it) })
+        assertEquals("Dune MULTI 4K", first(AudioChoice.DE))
     }
 }

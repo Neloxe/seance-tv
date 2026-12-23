@@ -59,6 +59,7 @@ data class Details(
     val runtime: Int?,
     val trailerKey: String?,
     val originalTitle: String?,
+    val originalLanguage: String?,
     val tagline: String,
     val certification: String?,
     val seasons: Int?,
@@ -233,5 +234,11 @@ data class PlayInfo(
     val target: PlayTarget, val version: String, val url: String, val start: Double,
     val title: String, /** « S2 É4 : Titre », vide pour un film. */ val label: String, val next: Episode?, val backdrop: String?,
     /** Autres versions capables de prendre le relais. */
-    val spares: Int = 0
+    val spares: Int = 0,
+    /** Choisie à la main : elle passera d'abord la prochaine fois. */
+    val picked: Boolean = false,
+    /** Son voulu ; null pour une version choisie à la main, qu'on lit telle quelle. */
+    val wish: Wish? = null,
+    /** On sait déjà que la langue voulue n'y est pas, et rien de mieux ne répond. */
+    val settled: Boolean = false
 )

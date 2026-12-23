@@ -94,7 +94,7 @@ fun SheetScreen(title: Title) {
         launch { runCatching { app.library.versions(title.type, title.id) }.getOrNull()?.let { versions = it } }
         if (sheet == null) sheet = runCatching { composeDetails(title.type, title.id, app.catalog!!, shelf) }.getOrNull()
         if (title.type == MediaType.TV) try {
-            episodes = app.library.episodes(title.id, version, app.settings.original)
+            episodes = app.library.episodes(title.id, version, app.settings.audio)
             trouble = null
         } catch (error: SeanceError) {
             trouble = message(error)
@@ -135,7 +135,7 @@ fun SheetScreen(title: Title) {
                                 else -> "Lire"
                             }
                             Button(label, {
-                                if (next != null) state.push(Layer.Play(PlayTarget(title.type, title.id, next.season, next.episode), episodes!!.version)) else state.play(title, version)
+                                if (next != null) state.push(Layer.Play(PlayTarget(title.type, title.id, next.season, next.episode), version)) else state.play(title, version)
                             }, icon = Icon.PLAY, primary = true, initial = true)
                             details?.trailerKey?.let { key -> Button("Bande-annonce", { state.push(Layer.Trailer(key)) }, icon = Icon.TRAILER) }
                             Button("Ma liste", { opinion = state.toggleListed(title, opinion) }, icon = if (opinion.listed) Icon.CHECK else Icon.PLUS, lit = opinion.listed)
@@ -145,7 +145,7 @@ fun SheetScreen(title: Title) {
                         }
                     }
                 }
-                if (title.type == MediaType.TV) item("épisodes") { Episodes(title, episodes, trouble) }
+                if (title.type == MediaType.TV) item("épisodes") { Episodes(title, episodes, version, trouble) }
                 details?.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
                     item("distribution") {
                         Column {
@@ -194,7 +194,7 @@ private fun PersonTile(name: String, role: String, photo: String?) = Tile({}, Mo
 
 /** Les saisons en onglets, puis les épisodes en rangée : la fiche s'ouvre sur celui à suivre. */
 @Composable
-private fun Episodes(title: Title, list: EpisodeList?, trouble: String?) {
+private fun Episodes(title: Title, list: EpisodeList?, /** Choisie à la main. */ version: String?, trouble: String?) {
     val state = LocalApp.current.state
     if (list == null) return Box(Modifier.fillMaxWidth().height(250.dp).padding(horizontal = Edge), Alignment.CenterStart) {
         if (trouble != null) T(trouble, color = Muted) else Hall(64.dp, scene = Scenes.loading)
@@ -218,7 +218,7 @@ private fun Episodes(title: Title, list: EpisodeList?, trouble: String?) {
         @OptIn(ExperimentalFoundationApi::class)
         CompositionLocalProvider(LocalBringIntoViewSpec provides pinned) {
             LazyRow(Modifier.focusRestorer().focusGroup(), row, contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                itemsIndexed(shown, { _, e -> e.code }) { _, episode -> EpisodeTile(title, episode) { state.push(Layer.Play(PlayTarget(MediaType.TV, title.id, episode.season, episode.episode), list.version)) } }
+                itemsIndexed(shown, { _, e -> e.code }) { _, episode -> EpisodeTile(title, episode) { state.push(Layer.Play(PlayTarget(MediaType.TV, title.id, episode.season, episode.episode), version)) } }
             }
         }
     }

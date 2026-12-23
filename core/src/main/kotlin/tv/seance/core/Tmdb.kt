@@ -167,6 +167,7 @@ private fun toDetails(raw: JsonObject, type: MediaType): Details {
         runtime = raw.int("runtime")?.takeIf { it > 0 },
         trailerKey = pickTrailer(raw.child("videos").objects("results")),
         originalTitle = original.takeIf { it != base.title },
+        originalLanguage = raw.text("original_language"),
         tagline = raw.text("tagline") ?: "",
         certification = if (type == MediaType.MOVIE) releases.firstNotNullOfOrNull { it.filled("certification") }
         else raw.child("content_ratings").objects("results").firstOrNull { it.text("iso_3166_1") == REGION }.filled("rating"),

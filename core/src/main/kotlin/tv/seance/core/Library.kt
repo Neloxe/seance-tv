@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 private const val BATCH = 200
@@ -26,6 +27,10 @@ private const val QUICK_ADDRESS = 8000L
 /** Le temps pendant lequel le fournisseur peut encore compter une lecture arrêtée. */
 private const val STILL_COUNTED = 60_000L
 private const val SURVEY_AFTER = 3000L
+/** Le temps d'apprendre la langue d'origine ; sans elle, on lit quand même. */
+private const val ORIGINAL_PATIENCE = 2500L
+/** Un fournisseur peut remplacer un fichier : ce qu'on y a entendu s'oublie. */
+private const val HEARD_FOR = 6 * 3_600_000L
 
 /** Sagas livrées avec l'app : la première ligne change avec leur contenu. */
 private fun sagas() = Library::class.java.getResourceAsStream("/sagas.txt")!!.bufferedReader()
@@ -259,21 +264,39 @@ class Library(
 
     suspend fun versions(type: MediaType, id: Int): List<Version> = demand.versions(type, id)
 
-    private class Chosen(val version: String, val input: SourceInput, val ref: String)
+    /** Langues entendues dans les fichiers ouverts. */
+    private val heard = ConcurrentHashMap<String, Pair<List<String?>, Long>>()
+    private fun recall(version: String): List<String?>? = heard[version]?.takeIf { System.currentTimeMillis() - it.second < HEARD_FOR }?.first
 
-    private suspend fun choose(type: MediaType, id: Int, wanted: String?, original: Boolean): Chosen {
-        val known = shelf.read { versions(type, id).map { it.key } to lastVersion(type, id) }
-        val version = wanted?.takeIf { it in known.first } ?: known.second ?: preferred(versions(type, id), original, uhd)?.key
-            ?: throw SeanceError(Failure.STREAM_MISSING)
-        val input = unseal(sealed(version.substringBefore('/').toLong()))
-        return Chosen(version, input, version.substringAfter('/'))
+    private class Chosen(/** Choisie à la main. */ val picked: String?, val candidates: List<Choice>)
+
+    /** Versions à essayer, dans l'ordre. Une version choisie à la main garde sa langue ; sinon, la langue préférée décide. */
+    private suspend fun choose(type: MediaType, id: Int, wanted: String?, wish: Wish): Chosen {
+        val versions = demand.versions(type, id, wait = false).ifEmpty { versions(type, id) }
+        val last = shelf.read { lastVersion(type, id) }
+        val picked = wanted?.takeIf { key -> versions.any { it.key == key } } ?: last?.takeIf { it.second }?.first
+        val candidates = if (picked != null) candidatesFor(versions, picked) else rankVersions(versions, wish, last?.first, uhd, ::recall)
+        return Chosen(picked, candidates.ifEmpty { throw SeanceError(Failure.STREAM_MISSING) })
     }
 
-    suspend fun episodes(id: Int, wanted: String? = null, original: Boolean = false): EpisodeList {
-        val chosen = choose(MediaType.TV, id, wanted, original).version
-        val candidates = candidatesFor(demand.versions(MediaType.TV, id, wait = false), chosen)
+    /** Langues trouvées en ouvrant un fichier. Vrai s'il vaut la peine de relancer, pour en trouver un meilleur. */
+    fun listen(info: PlayInfo, languages: List<String?>, stop: Boolean): Boolean {
+        heard[info.version] = languages to System.currentTimeMillis()
+        if (info.wish == null || info.settled) return false
+        // Une source en panne n'apprendra rien de plus.
+        val others = rivals.filter { it.version != info.version && !health.tired(it) }.map { recall(it.version) }
+        return worthLeaving(languages, info.wish, others, stop)
+    }
+
+    /** Versions qui pouvaient répondre à la dernière lecture. */
+    private var rivals: List<Choice> = emptyList()
+
+    suspend fun episodes(id: Int, wanted: String? = null, audio: AudioChoice = AudioChoice.FR): EpisodeList {
+        val choice = choose(MediaType.TV, id, wanted, wishFor(audio, null))
+        val chosen = choice.picked
+        val candidates = choice.candidates
         // Une source en panne laisse répondre une autre : la liste des épisodes est la même.
-        val (version, list) = firstWorking(if (wanted == chosen) candidates else health.order(candidates), { Room(0) }) { choice, last ->
+        val (version, list) = firstWorking(if (chosen != null && wanted == chosen) candidates else health.order(candidates), { Room(0) }) { choice, last ->
             try {
                 val load = suspend { streams.episodes(unseal(sealed(choice.source)), choice.ref, choice.version).ifEmpty { throw SeanceError(Failure.STREAM_MISSING) } }
                 choice.version to if (last) load() else withTimeoutOrNull(QUICK_ADDRESS) { load() } ?: throw SeanceError(Failure.SOURCE_UNREACHABLE)
@@ -333,20 +356,23 @@ class Library(
     suspend fun refusal(version: String): SeanceError = refusalOf(orElse(null) { sources.account(unseal(sealed(sourceOf(version))), 2 * ACCOUNT_PATIENCE) })
 
     /**
-     * Adresse à lire. Une source en panne ou pleine laisse sa place à une autre, dans la même langue.
+     * Adresse à lire. Une source en panne ou pleine laisse sa place à une autre, dans la langue voulue si possible.
+     * `stop` : ne plus chercher cette langue parmi les fichiers jamais ouverts.
      * `failed` : version qui vient de casser, et comment. `force` : lire même si l'abonnement semble complet.
      */
-    suspend fun play(target: PlayTarget, wanted: String?, original: Boolean, failed: Pair<String, Failure>? = null, force: Boolean = false): PlayInfo {
+    suspend fun play(target: PlayTarget, wanted: String?, audio: AudioChoice, failed: Pair<String, Failure>? = null, force: Boolean = false, stop: Boolean = false): PlayInfo {
         released()
         val (type, id, season, episode) = target
         failed?.let { (version, failure) -> health.failed(version, failure) }
-        val chosen = choose(type, id, wanted, original).version
-        val versions = demand.versions(type, id, wait = false)
-        val candidates = candidatesFor(versions, chosen)
+        val wish = wishFor(audio, withTimeoutOrNull(ORIGINAL_PATIENCE) { orElse(null) { catalog?.details(type, id)?.originalLanguage } })
+        val choice = choose(type, id, wanted, wish)
+        val chosen = choice.picked
+        val candidates = choice.candidates.let { list -> if (stop) list.sortedBy { recall(it.version) == null } else list }
+        rivals = candidates
         val rooms = HashMap<Long, Room>()
         val (version, url) = firstWorking(
             // Une version choisie passe d'abord, sauf si elle vient de casser.
-            if (wanted == chosen && failed == null) candidates else health.order(candidates.filter { it.version != failed?.first }.ifEmpty { candidates }),
+            if (chosen != null && wanted == chosen && failed == null) candidates else health.order(candidates.filter { it.version != failed?.first }.ifEmpty { candidates }),
             { choice -> if (force) Room(0) else rooms.getOrPut(choice.source) { room(choice.source) } }
         ) { choice, last ->
             try {
@@ -362,19 +388,22 @@ class Library(
         val progress = shelf.read { progressOf(type, id) }.firstOrNull { it.season == season && it.episode == episode }?.progress
         val start = if (progress == null || progress.done) 0.0 else maxOf(0.0, progress.position - 3)
         val spares = candidates.size - 1
-        if (type == MediaType.MOVIE) return PlayInfo(target, version, url, start, title?.title ?: "", "", null, title?.backdrop, spares)
-        val list = episodes(id, version, original).episodes
+        val own = version == chosen
+        val settled = recall(version)?.let { lack(it, wish) > 0 } == true
+        if (type == MediaType.MOVIE) return PlayInfo(target, version, url, start, title?.title ?: "", "", null, title?.backdrop, spares, own, wish.takeIf { chosen == null }, settled)
+        val list = episodes(id, version, audio).episodes
         val at = list.indexOfFirst { it.season == season && it.episode == episode }
-        return PlayInfo(target, version, url, start, title?.title ?: "", list.getOrNull(at)?.let { "${it.code} : ${it.title}" }.orEmpty(), if (at < 0) null else list.getOrNull(at + 1), title?.backdrop, spares)
+        return PlayInfo(target, version, url, start, title?.title ?: "", list.getOrNull(at)?.let { "${it.code} : ${it.title}" }.orEmpty(), if (at < 0) null else list.getOrNull(at + 1), title?.backdrop, spares, own, wish.takeIf { chosen == null }, settled)
     }
 
     /** Cherche les nouveaux épisodes des séries suivies. */
     suspend fun checkSeries() {
         for (id in shelf.read { followed() }) orElse(Unit) {
-            val chosen = choose(MediaType.TV, id, null, false)
+            val chosen = choose(MediaType.TV, id, null, wishFor(AudioChoice.FR, null)).candidates.first()
+            val input = unseal(sealed(chosen.source))
             // Une liste M3U devrait être relue en entier pour chaque série.
-            if (chosen.input is SourceInput.Xtream) {
-                val list = streams.episodes(chosen.input, chosen.ref, chosen.version)
+            if (input is SourceInput.Xtream) {
+                val list = streams.episodes(input, chosen.ref, chosen.version)
                 shelf.read { saveEpisodes(id, list) }
             }
         }

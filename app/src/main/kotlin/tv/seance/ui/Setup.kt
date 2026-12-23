@@ -1,5 +1,6 @@
 package tv.seance.ui
 
+import androidx.compose.foundation.lazy.items
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -62,6 +63,7 @@ import tv.seance.BuildConfig
 import tv.seance.Layer
 import tv.seance.Pairing
 import tv.seance.Updates
+import tv.seance.core.AudioChoice
 import tv.seance.core.Account
 import tv.seance.core.AccountState
 import tv.seance.core.HomeState
@@ -194,7 +196,7 @@ fun Group(heading: String, content: @Composable () -> Unit) = Column(Modifier.wi
 
 /** Au-delà, une source n'est plus relue comme prévu. */
 private const val STALE = 4 * 24 * 3600_000L
-private enum class Ask { SOURCE, ERASE }
+private enum class Ask { SOURCE, ERASE, AUDIO }
 
 @Composable
 fun SettingsScreen() {
@@ -260,7 +262,7 @@ fun SettingsScreen() {
             }
             item {
                 Group("Lecture") {
-                    Choice(if (app.settings.original) "Version originale sous-titrée" else "Version française", { app.settings.original = !app.settings.original }, "Langue choisie d’office. OK pour changer.", icon = Icon.SPEECH)
+                    Choice("Langue du son", { asking = Ask.AUDIO }, app.settings.audio.let { if (it == AudioChoice.ORIGINAL) "${it.label}, sous-titrée en français" else it.label }, icon = Icon.SPEECH)
                     Choice("Enchaîner les épisodes", { app.settings.chain = !app.settings.chain }, if (app.settings.chain) "Le suivant démarre tout seul" else "Séance attend votre accord", app.settings.chain, Icon.NEXT)
                     Choice("Bandes-annonces automatiques", { app.settings.trailers = !app.settings.trailers }, if (app.settings.trailers) "Elles démarrent quand vous vous arrêtez sur un titre" else "Seulement depuis la fiche", app.settings.trailers, Icon.TRAILER)
                 }
@@ -292,12 +294,24 @@ fun SettingsScreen() {
         Aside(asking != null) {
             val close = { asking = null }
             if (asking == Ask.ERASE) ErasePanel(s, home, close)
+            else if (asking == Ask.AUDIO) AudioPanel(close)
             else chosen?.let { SourcePanel(it, home, close) }
         }
     }
 }
 
 private fun imageCache(app: tv.seance.SeanceApp) = coil3.SingletonImageLoader.get(app).diskCache
+
+@Composable
+private fun AudioPanel(close: () -> Unit) = SidePanel("Langue du son", close) {
+    val settings = LocalApp.current.settings
+    LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+        item { T("Séance cherche d’abord cette langue. Si un film ne l’a pas, il démarre dans une autre et vous êtes prévenu.", Type.small, Modifier.padding(bottom = 12.dp), Muted) }
+        items(AudioChoice.entries) { c ->
+            Choice(c.label, { settings.audio = c; close() }, if (c == AudioChoice.ORIGINAL) "Sous-titrée en français" else null, c == settings.audio, initial = c == settings.audio)
+        }
+    }
+}
 
 @Composable
 private fun SourcePanel(source: SourceInfo, home: HomeStatus, close: () -> Unit) {

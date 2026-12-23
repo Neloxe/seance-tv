@@ -63,12 +63,3 @@ class Streams(private val client: SourceClient) {
         found.distinctBy { it.season to it.episode }.sortedWith(compareBy({ it.season }, { it.episode }))
     }
 }
-
-private val IN_FRENCH = mapOf("fr" to 6, "multi" to 6, null to 3, "vost" to 2, "vo" to 1, "en" to 1)
-private val IN_ORIGINAL = mapOf("vost" to 6, "multi" to 4, "vo" to 4, null to 3, "en" to 3, "fr" to 3)
-private val HEAVY = Regex("(?i)\\b(?:4K|UHD|2160p)\\b")
-
-/** La langue demandée d'abord, puis la moins lourde ou, sur une télé 4K, la plus fine. */
-fun preferred(versions: List<Version>, original: Boolean = false, uhd: Boolean = false): Version? = versions.maxByOrNull { v ->
-    ((if (original) IN_ORIGINAL else IN_FRENCH)[v.language] ?: 0) + (if (HEAVY.containsMatchIn(v.name)) (if (uhd) 0.5 else -0.5) else 0.0)
-}

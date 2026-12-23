@@ -168,8 +168,8 @@ class DemandTest {
         assertEquals(setOf("tv-1399"), store.ownedAmong(listOf("tv-1399")))
         val versions = store.versions(MediaType.TV, 1399)
         assertEquals(listOf("fr" to "FR | SÉRIES", null to null, null to "HBO", "en" to "EN | SERIES"), versions.map { it.language to it.category })
-        assertEquals("fr", preferred(versions)?.language)
-        assertEquals("en", preferred(versions.filter { it.language == "en" })?.language)
+        val order = rankVersions(versions, wishFor(AudioChoice.FR, "en")).map { c -> versions.first { it.key == c.version }.language }
+        assertEquals(listOf("fr", null, null, "en"), order)
     }
 
     @Test fun `sépare et relit les langues d'une liste M3U`() = runBlocking {
@@ -313,7 +313,7 @@ class DemandTest {
             loadSagas("avant") { sequenceOf("50\tMa saga\t\t3\t1,2,3") }
             close()
         }
-        BundledSQLiteDriver().open(file.path).use { db -> listOf("ALTER TABLE sagas DROP COLUMN logo", "PRAGMA user_version = 3").forEach(db::execSQL) }
+        BundledSQLiteDriver().open(file.path).use { db -> listOf("ALTER TABLE sagas DROP COLUMN logo", "ALTER TABLE progress DROP COLUMN picked", "PRAGMA user_version = 3").forEach(db::execSQL) }
         Store(file.path).run {
             assertEquals(null, universes().single().logo)
             loadSagas("après") { sequenceOf("50\tMa saga\t\t3\t1,2,3\t/l.png") }

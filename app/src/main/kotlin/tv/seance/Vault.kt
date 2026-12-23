@@ -52,8 +52,14 @@ class Settings(context: Context) {
 
     /** Lance les bandes-annonces toutes seules. */
     var trailers: Boolean by Flag("trailers", true)
-    /** Version originale sous-titrée plutôt que version française. */
-    var original: Boolean by Flag("original", false)
+    /** Langue du son. Avant la 1.9, un simple choix entre version française et version originale. */
+    private val sound = androidx.compose.runtime.mutableStateOf(tv.seance.core.AudioChoice.of(prefs.getString("audio", if (prefs.getBoolean("original", false)) "original" else null)))
+    var audio: tv.seance.core.AudioChoice
+        get() = sound.value
+        set(value) {
+            sound.value = value
+            prefs.edit().putString("audio", value.id).apply()
+        }
 
     /** Lance l'épisode suivant tout seul. */
     var chain: Boolean by Flag("chain", true)

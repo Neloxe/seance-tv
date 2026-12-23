@@ -9,7 +9,7 @@ import kotlin.test.*
 
 class PlaybackTest {
     private fun v(key: String, name: String) = Version(key, 1, name, "s")
-    private fun c(id: Int, rank: Int = 0) = Choice("$id/x", rank)
+    private fun c(id: Int, rank: Int = 0) = Choice("$id/x", rank.toDouble())
 
     @Test fun `ne propose jamais une autre langue annoncée, et garde la qualité la plus proche`() {
         val versions = listOf(v("1/a", "FR | Dune (2021) 1080p"), v("2/b", "Dune (2021) VOSTFR"), v("3/c", "EN | Dune (2021)"), v("4/d", "Dune 4K MULTI"), v("5/e", "Dune (2021)"), v("6/f", "Dune VFF 1080p"))
@@ -52,6 +52,37 @@ class PlaybackTest {
         assertEquals(listOf("2/y", "1/x", "2/x"), health.order(list).map { it.version })
         now = 11 * 60_000
         assertEquals(list, health.order(list))
+    }
+
+    /** Ouvre les fichiers comme la télé : un par un, en apprenant les langues au passage. */
+    private fun search(announced: List<String?>, files: Map<String, List<String?>?>, audio: AudioChoice = AudioChoice.FR): Pair<String, String> {
+        val heard = HashMap<String, List<String?>>()
+        val versions = announced.mapIndexed { i, language -> Version("${i + 1}/x", 1, "Dune", "s", language) }
+        val health = Health()
+        val wish = wishFor(audio, "en")
+        val opened = mutableListOf<String>()
+        while (true) {
+            val rivals = health.order(rankVersions(versions, wish) { heard[it] })
+            val key = rivals.first().version
+            opened += key.take(1)
+            val file = files[key.take(1)]
+            if (file == null) { health.failed(key, Failure.SOURCE_UNREACHABLE); continue }
+            val settled = heard[key] != null
+            heard[key] = file
+            if (settled || !worthLeaving(file, wish, rivals.filter { it.version != key && !health.tired(it) }.map { heard[it.version] }, false)) return key.take(1) to opened.joinToString(" ")
+        }
+    }
+
+    @Test fun `cherche la langue préférée dans les vraies pistes`() {
+        // La source française est en panne, la deuxième n'a pas le français, la troisième l'a.
+        assertEquals("3" to "1 2 3", search(listOf("fr", "multi", "it"), mapOf("2" to listOf("spa", "eng", "ger"), "3" to listOf("ita", "fre"))))
+        // Aucune ne l'a : retour à la moins gênante, et rien de plus.
+        assertEquals("2" to "1 2 3 2", search(listOf("multi", null, "it"), mapOf("1" to listOf("spa"), "2" to listOf("eng"), "3" to listOf("ita"))))
+        assertEquals("1" to "1", search(listOf(null, null), mapOf("1" to listOf(null), "2" to listOf("fre"))))
+        assertEquals("2" to "2", search(listOf("fr", "de"), mapOf("1" to listOf("fre"), "2" to listOf("ger")), AudioChoice.DE))
+        assertFalse(worthLeaving(listOf("spa"), wishFor(AudioChoice.FR, "en"), listOf(null, listOf("ita")), stop = true))
+        assertEquals("L’allemand n’est pas disponible pour le moment.\nLecture en anglais.", missingText(AudioChoice.DE, "eng"))
+        assertEquals(listOf("fr", "fr", "de", "zh", null), listOf("fre", "fr-CA", "deu", "chi", "und").map(::codeOf))
     }
 
     private fun account(text: String) = readAccount(json.parseToJsonElement(text) as JsonObject, now = 1_800_000_000_000)

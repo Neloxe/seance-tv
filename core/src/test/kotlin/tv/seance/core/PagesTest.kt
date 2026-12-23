@@ -119,7 +119,7 @@ class PagesTest {
         val franchise = FRANCHISES.first { f -> f.titles.orEmpty().count { it.startsWith("movie-") } >= 3 }
         val ids = franchise.titles.orEmpty().filter { it.startsWith("movie-") }.map { it.substringAfter('-').toInt() }.distinct()
         val catalog = object : Down() {
-            override suspend fun details(type: MediaType, id: Int) = Details(Title(id, type, "Film $id", date = "2015-01-01"), null, emptyList(), null, null, null, "", null, null, emptyList(), emptyList(), emptyList(), null)
+            override suspend fun details(type: MediaType, id: Int) = Details(Title(id, type, "Film $id", date = "2015-01-01"), null, emptyList(), null, null, null, null, "", null, null, emptyList(), emptyList(), emptyList(), null)
         }
         val shelf = shelf(ids.take(2).map { film(it) })
         val card = shelf.read { universes() }.first { it.name == franchise.name }

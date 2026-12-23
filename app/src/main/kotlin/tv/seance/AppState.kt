@@ -208,9 +208,9 @@ class AppState(private val app: SeanceApp) {
         if (title.type == MediaType.MOVIE) push(Layer.Play(PlayTarget(MediaType.MOVIE, title.id), version))
         else app.scope.launch {
             try {
-                val list = library.episodes(title.id, version, app.settings.original)
+                val list = library.episodes(title.id, version, app.settings.audio)
                 val next = list.next ?: list.episodes.first()
-                push(Layer.Play(PlayTarget(MediaType.TV, title.id, next.season, next.episode), list.version))
+                push(Layer.Play(PlayTarget(MediaType.TV, title.id, next.season, next.episode), version))
             } catch (error: SeanceError) {
                 say(message(error))
             }

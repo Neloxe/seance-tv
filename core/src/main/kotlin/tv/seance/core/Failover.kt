@@ -10,8 +10,11 @@ private const val TRIES = 3
 private const val SOURCE_REST = 2 * 60_000L
 private const val VERSION_REST = 10 * 60_000L
 
-/** Une version à essayer. `rank` : écart avec celle choisie, 0 si elle est équivalente. */
-data class Choice(val version: String, val rank: Int = 0) {
+/** À partir de ce rang, on sait déjà que la langue voulue n'y est pas. */
+internal const val ABSENT = 90
+
+/** Une version à essayer. `rank` : écart avec ce qu'on voudrait lire, 0 si elle est équivalente. */
+data class Choice(val version: String, val rank: Double = 0.0) {
     val source: Long get() = sourceOf(version)
     val ref: String get() = version.substringAfter('/')
 }
@@ -23,7 +26,7 @@ private val COARSE = Regex("(?i)\\b(?:720p|SD|480p|576p)\\b")
 
 /** Une version en plusieurs langues contient le français. */
 private fun spokenIn(v: Version): String? = if (v.language == "multi") "fr" else v.language
-private fun qualityOf(name: String): Int = if (FINE.containsMatchIn(name)) 3 else if (COARSE.containsMatchIn(name)) 1 else 2
+internal fun qualityOf(name: String): Int = if (FINE.containsMatchIn(name)) 3 else if (COARSE.containsMatchIn(name)) 1 else 2
 
 /** La version choisie, puis celles qui peuvent la remplacer : jamais dans une autre langue annoncée. */
 fun candidatesFor(versions: List<Version>, chosen: String): List<Choice> {
@@ -33,7 +36,7 @@ fun candidatesFor(versions: List<Version>, chosen: String): List<Choice> {
         val (key, _, name) = version
         val spoken = spokenIn(version)
         if (key == chosen || language != null && spoken != null && language != spoken) null
-        else Choice(key, (if (spoken == language) 0 else 10) + abs(qualityOf(name) - qualityOf(main.name)))
+        else Choice(key, (if (spoken == language) 0.0 else 10.0) + abs(qualityOf(name) - qualityOf(main.name)))
     }
     return listOf(Choice(chosen)) + others.sortedBy { it.rank }
 }
@@ -48,7 +51,7 @@ class Health(private val now: () -> Long = System::currentTimeMillis) {
         else until["source ${sourceOf(version)}"] = now() + SOURCE_REST
     }
 
-    private fun tired(c: Choice): Boolean = listOf(c.version, "source ${c.source}").any { (until[it] ?: 0) > now() }
+    fun tired(c: Choice): Boolean = listOf(c.version, "source ${c.source}").any { (until[it] ?: 0) > now() }
 
     /** Ce qui vient d'échouer passe à la fin, sans être exclu. */
     fun order(list: List<Choice>): List<Choice> = list.filterNot(::tired) + list.filter(::tired)

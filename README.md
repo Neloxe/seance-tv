@@ -88,7 +88,7 @@ Reprise là où vous étiez, épisode suivant enchaîné, choix de la langue et 
   </tr>
 </table>
 
-Et si votre fournisseur tombe en panne au milieu d'un film ? Avec plusieurs sources, une autre prend le relais au même endroit, dans la même langue.
+Et si votre fournisseur tombe en panne au milieu d'un film ? Avec plusieurs sources, une autre prend le relais au même endroit, dans la même langue. Choisissez aussi votre langue dans les réglages : Séance cherche la source qui la propose, et vous prévient si aucune ne l'a.
 
 ### Un foyer, tous vos écrans
 
