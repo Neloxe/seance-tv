@@ -371,6 +371,7 @@ private fun PanelTile(cell: Cell.Panel, initial: Boolean, onFocus: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Panel))
         AsyncImage(cell.art ?: cell.title.poster, null, Modifier.fillMaxSize().alpha(if (cell.absent) 0.38f else 1f), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, colorFilter = if (cell.absent) Grey else null)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Night)))
+        if (!cell.absent && !it) skin.frame?.let { frame -> Canvas(Modifier.fillMaxSize()) { frame() } }
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
             T(cell.mark, (if (cell.mark.length > 2) Type.title else Type.hero).copy(fontFamily = skin.font), color = skin.accent, lines = 1)
             cell.part?.let { T(it, Type.small, lines = 1) }

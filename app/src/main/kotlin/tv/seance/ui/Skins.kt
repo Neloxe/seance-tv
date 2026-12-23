@@ -38,28 +38,31 @@ class Skin(
     /** Couleur de la sélection : elle doit trancher sur les cadres et les affiches de l'univers. */
     val ring: Color = accent,
     /** `t` va et vient lentement de 0 à 1. */
-    val aura: (DrawScope.(t: Float) -> Unit)? = null
+    val aura: (DrawScope.(t: Float) -> Unit)? = null,
+    /** Décor en plusieurs couches, de l'arrière à l'avant. */
+    val decor: Decor? = null
 )
 
 val LocalSkin = compositionLocalOf { Skin() }
 
-private fun family(font: Int) = FontFamily(Font(font))
+internal fun family(font: Int) = FontFamily(Font(font))
 private fun hex(text: String) = Color(android.graphics.Color.parseColor(text))
 
 fun skinOf(look: UniverseLook?, franchise: String?): Skin {
     val accent = look?.let { hex(it.accent) } ?: Lamp
-    val horror = HORROR[franchise] ?: return Skin(accent)
-    return Skin(accent, horror.font, horror.corner, horror.frame, horror.ring, horror.aura)
+    val chosen = HORROR[franchise] ?: LEGENDS[franchise] ?: return Skin(accent)
+    return Skin(accent, chosen.font, chosen.corner, chosen.frame, chosen.ring, chosen.aura, chosen.decor)
 }
 
 @Composable
 fun Aura(skin: Skin, modifier: Modifier) {
+    skin.decor?.let { DecorView(it, modifier) }
     val aura = skin.aura ?: return
     val t by rememberInfiniteTransition("décor").animateFloat(0f, 1f, infiniteRepeatable(tween(5000, easing = LinearEasing), RepeatMode.Reverse), "décor")
     Canvas(modifier) { aura(t) }
 }
 
-private fun DrawScope.border(color: Color, width: Float, radius: Dp = 0.dp, inset: Float = 0f, effect: PathEffect? = null) = drawRoundRect(
+internal fun DrawScope.border(color: Color, width: Float, radius: Dp = 0.dp, inset: Float = 0f, effect: PathEffect? = null) = drawRoundRect(
     color, Offset(inset + width / 2, inset + width / 2), Size(size.width - 2 * inset - width, size.height - 2 * inset - width), CornerRadius(radius.toPx()), Stroke(width, pathEffect = effect)
 )
 
