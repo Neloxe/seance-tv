@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tv.seance.Layer
 import tv.seance.SeanceApp
+import tv.seance.Updates.Step
 import tv.seance.Section
 import tv.seance.core.Activity
 
@@ -67,38 +69,40 @@ fun App(app: SeanceApp) = CompositionLocalProvider(LocalApp provides app) {
     LaunchedEffect(status) { status?.let { state.follow(it) } }
     Box(Modifier.fillMaxSize().background(Night)) {
         val known = status
-        val release = app.updates.due
-        if (release != null && state.layers.none { it is Layer.Play || it is Layer.Trailer }) UpdateScreen(release)
-        else if (known == null) Waiting()
+        var over by remember { mutableStateOf(false) }
+        val watching = state.layers.any { it is Layer.Play || it is Layer.Trailer }
+        val release = app.updates.due?.takeIf { over && !watching }
+        if (known == null) Waiting()
         else {
             if (known.sources.isEmpty() && known.activity == null || app.settings.tmdbKey == null) {
                 // Première ouverture : rien d'autre à montrer que la connexion.
                 // Une seule page pour le téléphone, quel que soit le chemin choisi.
                 val pairing = rememberPairing({ doorStep(app) }, true) { }
                 val alone = !app.foyer.enabled || app.door.alone
-                CompositionLocalProvider(LocalMemory provides remember(alone) { Memory() }) {
+                Level(release == null, true, remember(alone) { Memory() }) {
                     if (alone) ConnectScreen(known.sources.isEmpty(), app.settings.tmdbKey == null, first = true, shared = pairing) else DoorScreen(true, pairing)
                 }
-            } else Levels(app)
+            } else Levels(app, release == null)
         }
+        if (over && !watching) UpdateNews(Modifier.align(Alignment.BottomEnd))
+        release?.let { UpdatePopup(it) }
         Notice(state.notice, Modifier.align(Alignment.BottomCenter))
-        var over by remember { mutableStateOf(false) }
         if (!over) Opening { over = true }
     }
 }
 
 /** Le menu et sa page, puis les écrans posés dessus. Ceux du dessous restent en place mais ne reçoivent plus rien. */
 @Composable
-private fun Levels(app: SeanceApp) {
+private fun Levels(app: SeanceApp, free: Boolean) {
     val state = app.state
     // De retour de l'écran d'entrée : les éléments d'avant n'existent plus, le premier de la page prend la main.
     // Avant que la page se compose : après, elle croirait encore attendre et reprendrait la main au menu.
     remember { state.memories.values.forEach { it.enter() } }
-    Level(state.layers.isEmpty() && state.menu == null, state.layers.isEmpty(), state.memories.getValue(state.section)) { Shell(app) }
+    Level(free && state.layers.isEmpty() && state.menu == null, state.layers.isEmpty(), state.memories.getValue(state.section)) { Shell(app) }
     state.layers.forEachIndexed { i, layer ->
         key(layer) {
             val top = i == state.layers.lastIndex
-            Level(top && state.menu == null, top, layer.memory) {
+            Level(free && top && state.menu == null, top, layer.memory) {
                 BackHandler(top) { state.pop() }
                 when (layer) {
                     is Layer.Sheet -> SheetScreen(layer.title)
@@ -114,7 +118,7 @@ private fun Levels(app: SeanceApp) {
             }
         }
     }
-    state.menu?.let { title -> key(title) { Level(true, true, remember { Memory() }, false) { QuickMenu(title) } } }
+    state.menu?.let { title -> key(title) { Level(free, true, remember { Memory() }, false) { QuickMenu(title) } } }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -265,28 +269,67 @@ private fun LibraryPopup(modifier: Modifier) {
     }
 }
 
-/** Une version prête s'installe avant tout le reste, sauf pendant un film. */
+/** À l'ouverture : la version, et la recherche qui se fait toute seule. S'efface d'elle-même, il n'y a rien à choisir. */
 @Composable
-private fun UpdateScreen(release: tv.seance.Release) {
+private fun UpdateNews(modifier: Modifier) {
+    val updates = LocalApp.current.updates
+    val step = updates.step
+    var done by remember { mutableStateOf(!updates.enabled) }
+    val busy = step is Step.Checking || step is Step.Loading
+    LaunchedEffect(busy) {
+        if (busy) done = false else {
+            delay(4000)
+            done = true
+        }
+    }
+    AnimatedVisibility(!done && updates.due == null, modifier.padding(end = Edge, bottom = EdgeY), fadeIn(), fadeOut()) {
+        Row(Modifier.background(Panel, RoundedCornerShape(14.dp)).padding(14.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            if (step is Step.Loading) Hall(40.dp, scene = Scenes.filling, input = step.share)
+            else if (busy) Hall(40.dp, scene = Scenes.loading)
+            else Hall(40.dp)
+            Column {
+                T("Séance ${tv.seance.BuildConfig.VERSION_NAME}", Type.strong)
+                T(
+                    when (step) {
+                        is Step.Loading -> "La version ${step.release.name} se télécharge : ${(step.share * 100).toInt()} %"
+                        Step.Checking -> "Recherche d’une mise à jour…"
+                        Step.Unreachable -> "Recherche impossible pour le moment"
+                        else -> "Vous avez la dernière version"
+                    }, Type.small, color = Muted
+                )
+            }
+        }
+    }
+}
+
+/** Obligatoire : la page reste visible derrière, mais rien n'y répond. L'installation part seule ; un bouton n'apparaît que si elle s'arrête. */
+@Composable
+private fun UpdatePopup(release: tv.seance.Release) {
     val updates = LocalApp.current.updates
     LaunchedEffect(release.code) {
         // Le temps de lire qu'il faudra la rouvrir : Android interdit à l'app de le faire elle-même.
         delay(4000)
         updates.installOnce()
     }
-    val busy = updates.step is tv.seance.Updates.Step.Installing
     val trouble = updates.trouble
-    CompositionLocalProvider(LocalMemory provides remember(busy, trouble) { Memory() }) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 160.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Hall(140.dp, scene = if (trouble != null) Scenes.broken else Scenes.arriving)
-            T(if (busy) "Séance se met à jour" else "Séance ${release.name} est prête", Type.title, Modifier.padding(top = 18.dp))
-            T(
-                if (busy) "Séance va se fermer. Rouvrez-la dans quelques secondes." else trouble ?: "Cette mise à jour est nécessaire pour continuer. Séance se fermera pour l’installer : il suffira de la rouvrir.",
-                Type.body, Modifier.padding(top = 6.dp, bottom = 20.dp).widthIn(max = 460.dp), Muted, align = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            if (!busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(if (trouble == null) "Installer" else "Réessayer", updates::install, primary = true, initial = true)
-                if (trouble != null) Button("Continuer sans", updates::skip)
+    val stopped = updates.stopped
+    val holder = remember { FocusRequester() }
+    BackHandler { }
+    Level(true, true, remember(stopped, trouble) { Memory() }, false) {
+        // Sans bouton, la fenêtre garde elle-même la télécommande.
+        LaunchedEffect(stopped) { if (!stopped) holder.requestFocus() }
+        Box(Modifier.fillMaxSize().background(Night.copy(alpha = 0.78f)).focusRequester(holder).focusable(!stopped), Alignment.Center) {
+            Column(Modifier.width(430.dp).background(Panel, RoundedCornerShape(18.dp)).padding(28.dp, 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Hall(96.dp, scene = if (trouble != null) Scenes.broken else Scenes.arriving)
+                T(if (trouble != null) "La mise à jour n’a pas abouti" else "Séance passe en version ${release.name}", Type.heading, Modifier.padding(top = 14.dp))
+                T(
+                    trouble ?: if (stopped) "Cette mise à jour est nécessaire pour continuer. Acceptez-la si la télé vous le demande." else "Rien à faire. Séance va se fermer pour l’installer : rouvrez-la dans quelques secondes.",
+                    Type.body, Modifier.padding(top = 6.dp), Muted, align = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                if (stopped) Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(12.dp)) {
+                    Button(if (trouble == null) "Installer" else "Réessayer", updates::install, primary = true, initial = true)
+                    if (trouble != null) Button("Continuer sans", updates::skip)
+                }
             }
         }
     }

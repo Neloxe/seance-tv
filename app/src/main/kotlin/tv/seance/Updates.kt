@@ -73,6 +73,11 @@ class Updates(private val app: SeanceApp) {
         install()
     }
 
+    /** L'installation est partie d'elle-même puis s'est arrêtée : la suite demande un geste. */
+    val stopped: Boolean get() = step is Step.Ready && started == due?.code
+    /** Première recherche depuis l'ouverture : la seule qu'on montre sans qu'elle soit demandée. */
+    private var first = true
+
     fun skip() { skipped = due?.code ?: return }
 
     fun check(asked: Boolean = false) {
@@ -80,7 +85,9 @@ class Updates(private val app: SeanceApp) {
         if (!asked && System.currentTimeMillis() - checkedAt < EVERY) return
         job = app.scope.launch {
             val before = step
-            if (asked) step = Step.Checking
+            val told = asked || first
+            first = false
+            if (told) step = Step.Checking
             try {
                 val release = withContext(Dispatchers.IO) { open("tv.json").use { read(it.body!!.string()) } }
                 checkedAt = System.currentTimeMillis()
@@ -99,7 +106,7 @@ class Updates(private val app: SeanceApp) {
                 throw failure
             } catch (failure: Exception) {
                 Log.w("seance", "mise à jour", failure)
-                step = if (asked) Step.Unreachable else if (before is Step.Ready) before else Step.UpToDate
+                step = if (told) Step.Unreachable else if (before is Step.Ready) before else Step.UpToDate
             }
         }
     }

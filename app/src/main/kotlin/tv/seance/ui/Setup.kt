@@ -114,7 +114,6 @@ fun ConnectScreen(needsSource: Boolean, needsKey: Boolean, first: Boolean = fals
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(if (needsSource) "Les entrer ici" else "L’entrer ici", { typing = true }, initial = true)
                 if (first && app.foyer.enabled) Button("Entrer avec mon e-mail", { app.door.alone = false })
-                if (first) UpdateButton()
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

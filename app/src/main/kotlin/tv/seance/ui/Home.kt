@@ -247,21 +247,11 @@ fun DoorScreen(first: Boolean, shared: Pairing? = null) {
                         else -> Button("Changer d’adresse", back, initial = status.state != HomeState.FULL || status.error != null)
                     }
                     if (first && status.state != HomeState.ON && !door.sent) Button("Utiliser mon propre abonnement", { door.alone = true })
-                    if (first) UpdateButton()
                 }
             } }
             Room(status.state == HomeState.ON || door.sent || status.state == HomeState.ACCEPTED, line, pairing?.url?.takeIf { scans })
         }
     }
-}
-
-/** Une nouvelle version s'installe aussi depuis les écrans d'entrée. */
-@Composable
-fun UpdateButton() {
-    val updates = LocalApp.current.updates
-    val step = updates.step
-    if (step is Updates.Step.Ready) Button("Passer à Séance ${step.release.name}", updates::install, icon = Icon.RESTART)
-    else if (step is Updates.Step.Installing) T("Installation de Séance ${step.release.name}…", Type.strong, Modifier.padding(top = 11.dp), Muted)
 }
 
 /** Un seul champ, au clavier de la télé. */
