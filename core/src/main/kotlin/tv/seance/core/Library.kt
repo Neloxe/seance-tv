@@ -273,12 +273,18 @@ class Library(
     /** Défauts d'image déjà signalés, sur la fiche ou au démarrage : une fois suffit. */
     private val told = ConcurrentHashMap.newKeySet<String>()
     /** Ce qu'en dit le fournisseur ; à défaut, ce qu'on a vu. */
-    private fun seen(version: Version): Picture? = pictureOf(version) ?: Picture.LOW.takeIf { version.key in small }
+    private fun seen(version: Version, inTheaters: Boolean = false): Picture? = judge(version, version.key in small, inTheaters)
+
+    /** Défaut d'image de chaque version, pour la liste. */
+    suspend fun pictures(type: MediaType, id: Int, versions: List<Version>): Map<String, Picture?> {
+        val inTheaters = type == MediaType.MOVIE && orElse(null) { catalog?.details(type, id)?.inTheaters } == true
+        return versions.associate { it.key to seen(it, inTheaters) }
+    }
 
     /** Défaut d'image de la version que lancerait « Lire », pour le dire sur la fiche. */
     suspend fun picture(type: MediaType, id: Int, wanted: String?, audio: AudioChoice): Picture? {
-        val original = if (type == MediaType.MOVIE) orElse(null) { catalog?.details(type, id)?.originalLanguage } else null
-        val choice = choose(type, id, wanted, wishFor(audio, original))
+        val film = if (type == MediaType.MOVIE) orElse(null) { catalog?.details(type, id) } else null
+        val choice = choose(type, id, wanted, wishFor(audio, film?.originalLanguage), film?.inTheaters == true)
         return choice.pictures[choice.candidates.first().version]?.also { told += "${type.id}-$id-$it" }
     }
 
@@ -286,18 +292,18 @@ class Library(
     fun look(info: PlayInfo, width: Int, height: Int): Picture? {
         if (isLow(width, height)) small += info.version
         val found = info.picture ?: Picture.LOW.takeIf { info.version in small } ?: return null
-        return found.takeIf { told.add("${info.target.type.id}-${info.target.id}-$it") && !(info.warned && info.picture != null) }
+        return found.takeIf { told.add("${info.target.type.id}-${info.target.id}-$it") && !(info.warned && info.picture == Picture.CAM) }
     }
 
     private class Chosen(/** Choisie à la main. */ val picked: String?, val candidates: List<Choice>, /** Langue annoncée par chacune. */ val announced: Map<String, String?>, val pictures: Map<String, Picture?>)
 
     /** Versions à essayer, dans l'ordre. Une version choisie à la main garde sa langue ; sinon, la langue préférée décide. */
-    private suspend fun choose(type: MediaType, id: Int, wanted: String?, wish: Wish): Chosen {
+    private suspend fun choose(type: MediaType, id: Int, wanted: String?, wish: Wish, inTheaters: Boolean = false): Chosen {
         val versions = demand.versions(type, id, wait = false).ifEmpty { versions(type, id) }
         val last = shelf.read { lastVersion(type, id) }
         val picked = wanted?.takeIf { key -> versions.any { it.key == key } } ?: last?.takeIf { it.second }?.first
-        val candidates = if (picked != null) candidatesFor(versions, picked) else rankVersions(versions, wish, last?.first, uhd, ::seen, ::recall)
-        return Chosen(picked, candidates.ifEmpty { throw SeanceError(Failure.STREAM_MISSING) }, versions.associate { it.key to it.language }, versions.associate { it.key to seen(it) })
+        val candidates = if (picked != null) candidatesFor(versions, picked) else rankVersions(versions, wish, last?.first, uhd, { seen(it) }, ::recall)
+        return Chosen(picked, candidates.ifEmpty { throw SeanceError(Failure.STREAM_MISSING) }, versions.associate { it.key to it.language }, versions.associate { it.key to seen(it, inTheaters) })
     }
 
     /** Langues trouvées en ouvrant un fichier. Vrai s'il vaut la peine de relancer, pour en trouver un meilleur. */
@@ -385,8 +391,9 @@ class Library(
         released()
         val (type, id, season, episode) = target
         failed?.let { (version, failure) -> health.failed(version, failure) }
-        val wish = wishFor(audio, withTimeoutOrNull(ORIGINAL_PATIENCE) { orElse(null) { catalog?.details(type, id)?.originalLanguage } })
-        val choice = choose(type, id, wanted, wish)
+        val film = withTimeoutOrNull(ORIGINAL_PATIENCE) { orElse(null) { catalog?.details(type, id) } }
+        val wish = wishFor(audio, film?.originalLanguage)
+        val choice = choose(type, id, wanted, wish, type == MediaType.MOVIE && film?.inTheaters == true)
         val chosen = choice.picked
         val candidates = choice.candidates.let { list -> if (stop) list.sortedBy { recall(it.version) == null } else list }
         rivals = candidates

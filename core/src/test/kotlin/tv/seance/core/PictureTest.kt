@@ -24,4 +24,14 @@ class PictureTest {
         val versions = listOf("Dune (2024) FR CAM", "Dune (2024) FR 480p", "Dune (2024) EN", "Dune (2024) MULTI 720p").mapIndexed { i, name -> Version("1/$i", i.toLong(), name, "s") }
         for (uhd in listOf(false, true)) assertEquals(listOf(3, 1, 0, 2), rankVersions(versions, wishFor(AudioChoice.FR, "en"), "1/0", uhd).map { it.ref.toInt() })
     }
+
+    @Test fun `se méfie d'une version sans mention quand le film n'est sorti qu'au cinéma`() {
+        val now = java.time.Instant.parse("2026-12-23T00:00:00Z").toEpochMilli()
+        fun film(vararg dates: Pair<Int, String>) = onlyInTheaters(kotlinx.serialization.json.Json.parseToJsonElement(
+            dates.joinToString(",", """{"release_dates":{"results":[""", "]}}") { (type, day) -> """{"release_dates":[{"type":$type,"release_date":"${day}T00:00:00.000Z"}]}""" }
+        ) as kotlinx.serialization.json.JsonObject, now)
+        assertEquals(listOf(true, true, false, false, false, false), listOf(film(3 to "2026-12-16"), film(3 to "2026-12-16", 4 to "2027-03-01"), film(3 to "2026-12-16", 4 to "2026-12-20"), film(4 to "2026-12-16"), film(3 to "2026-05-01"), film()))
+        fun at(name: String, inTheaters: Boolean = true) = judge(Version("1/1", 1, name, "s"), false, inTheaters)
+        assertEquals(listOf(Picture.DOUBT, Picture.DOUBT, Picture.CAM, null, null), listOf(at("FR - Dune - 2026"), at("FR - Dune - 2026 1080p"), at("FR - Dune - 2026 [HDTS]"), at("Dune 2026 WEB-DL"), at("FR - Dune - 2026", false)))
+    }
 }

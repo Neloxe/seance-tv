@@ -154,6 +154,19 @@ private fun pickLogo(logos: List<JsonObject>): String? {
     return image(logo.text("file_path"), "w500")
 }
 
+/** Sans sortie numérique connue, on ne parle plus de film « en salle » au-delà. */
+private const val THEATERS_ONLY = 120 * 86_400_000L
+
+/** Vrai si le film n'est sorti qu'au cinéma, tous pays confondus : aucune vraie copie n'existe encore. */
+fun onlyInTheaters(raw: JsonObject, now: Long = System.currentTimeMillis()): Boolean {
+    val all = raw.child("release_dates").objects("results").flatMap { it.objects("release_dates") }.mapNotNull { r ->
+        val at = runCatching { java.time.LocalDate.parse(r.text("release_date")!!.take(10)).toEpochDay() * 86_400_000L }.getOrNull() ?: return@mapNotNull null
+        (r.int("type") ?: return@mapNotNull null) to at
+    }
+    val first = all.filter { it.first in 2..3 }.minOfOrNull { it.second } ?: return false
+    return first > now - THEATERS_ONLY && all.none { it.first > 3 && it.second <= now }
+}
+
 private fun toDetails(raw: JsonObject, type: MediaType): Details {
     val releases = raw.child("release_dates").objects("results").firstOrNull { it.text("iso_3166_1") == REGION }.objects("release_dates")
     val base = toTitle(raw, type)
@@ -168,6 +181,7 @@ private fun toDetails(raw: JsonObject, type: MediaType): Details {
         trailerKey = pickTrailer(raw.child("videos").objects("results")),
         originalTitle = original.takeIf { it != base.title },
         originalLanguage = raw.text("original_language"),
+        inTheaters = type == MediaType.MOVIE && onlyInTheaters(raw),
         tagline = raw.text("tagline") ?: "",
         certification = if (type == MediaType.MOVIE) releases.firstNotNullOfOrNull { it.filled("certification") }
         else raw.child("content_ratings").objects("results").firstOrNull { it.text("iso_3166_1") == REGION }.filled("rating"),

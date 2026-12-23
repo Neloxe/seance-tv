@@ -291,10 +291,12 @@ private fun VersionPanel(title: Title, versions: List<Version>, current: String?
     // Le nom d'une source ne parle qu'à la personne qui les gère, et seulement s'il y en a plusieurs.
     val home = app.foyer.status.collectAsState().value
     val named = (home?.state != HomeState.ON || home.admin) && versions.distinctBy { it.source }.size > 1
+    var pictures by remember { mutableStateOf(emptyMap<String, Picture?>()) }
+    LaunchedEffect(versions) { pictures = runCatching { app.library.pictures(title.type, title.id, versions) }.getOrDefault(emptyMap()) }
     SidePanel(if (title.type == MediaType.TV) "Quelle version suivre ?" else "Quelle version lancer ?", onClose) {
         LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
             itemsIndexed(versions, { _, v -> v.key }) { i, v ->
-                Choice(languageLabel(v.language) ?: v.name, { onChoose(v.key) }, listOfNotNull(if (v.language != null) v.name else null, v.category, if (named) v.source else null).joinToString(" · ").ifEmpty { null }, v.key == current, Icon.PLAY, i == 0)
+                Choice(languageLabel(v.language) ?: v.name, { onChoose(v.key) }, listOfNotNull(if (v.language != null) v.name else null, v.category, if (named) v.source else null).joinToString(" · ").ifEmpty { null }, v.key == current, Icon.PLAY, i == 0, pictures[v.key]?.let { Mark(it.label, true) })
             }
             itemsIndexed(versions.distinctBy { it.workId }, { _, v -> "corriger-${v.workId}" }) { i, v ->
                 if (i == 0) T("Ce n’est pas le bon titre ?", Type.heading, Modifier.padding(top = 20.dp, bottom = 6.dp))

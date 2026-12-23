@@ -69,7 +69,9 @@ data class Details(
     /** Gardent de quoi être reconnus dans vos sources. */
     val similar: List<TitleRecord>,
     /** Affiche sans texte. */
-    val art: String?
+    val art: String?,
+    /** Sorti au cinéma depuis peu, et nulle part ailleurs. */
+    val inTheaters: Boolean = false
 )
 
 @Serializable

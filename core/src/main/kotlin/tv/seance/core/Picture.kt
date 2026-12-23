@@ -2,9 +2,10 @@ package tv.seance.core
 
 import kotlin.math.abs
 
-/** Défaut d'image : CAM, filmé dans une salle ; LOW, nettement sous la HD. */
+/** Défaut d'image : CAM, filmé dans une salle ; DOUBT, rien ne le dit mais le film n'est sorti qu'au cinéma ; LOW, nettement sous la HD. */
 enum class Picture(val label: String, val note: String) {
     CAM("Filmé en salle", "Cette version a été filmée dans une salle de cinéma."),
+    DOUBT("Sans doute filmé en salle", "Ce film n’est sorti qu’au cinéma : l’image est sans doute filmée en salle."),
     LOW("Basse qualité", "Image en basse qualité.")
 }
 
@@ -21,6 +22,15 @@ fun pictureOf(v: Version): Picture? = when {
     CAM in v.name || CAM_TAG in v.name || v.category?.let { CAM in it || CAM_CATEGORY in it } == true -> Picture.CAM
     LOW in v.name && SHARP !in v.name -> Picture.LOW
     else -> null
+}
+
+/** Copie tirée d'une vraie sortie, même si le film est encore en salle. */
+private val GENUINE = Regex("(?i)\\b(?:WEB|WEB[ .\\-]?(?:DL|RIP)|BLU-?RAY|BD-?RIP|BR-?RIP|HD-?RIP|REMUX)\\b")
+
+/** `low` : petite image déjà vue ; `inTheaters` : aucune vraie copie n'existe encore, même si le nom n'en dit rien. */
+fun judge(v: Version, low: Boolean, inTheaters: Boolean): Picture? {
+    val said = pictureOf(v)
+    return if (said != Picture.CAM && inTheaters && v.name !in GENUINE) Picture.DOUBT else said ?: Picture.LOW.takeIf { low }
 }
 
 private operator fun Regex.contains(text: String): Boolean = containsMatchIn(text)
