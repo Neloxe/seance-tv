@@ -49,6 +49,7 @@ sealed class Layer {
     class Match(val workId: Long, val type: MediaType, val name: String) : Layer()
     class Review : Layer()
     class Connect(val source: Boolean) : Layer()
+    class Home : Layer()
 }
 
 class Loader<T : Any>(private val app: SeanceApp, private val load: suspend () -> T) {
@@ -56,6 +57,12 @@ class Loader<T : Any>(private val app: SeanceApp, private val load: suspend () -
     var error by mutableStateOf<Failure?>(null)
         private set
     private var job: Job? = null
+
+    fun clear() {
+        job?.cancel()
+        value = null
+        error = null
+    }
 
     fun reload() {
         job?.cancel()
@@ -205,25 +212,45 @@ class AppState(private val app: SeanceApp) {
                 val next = list.next ?: list.episodes.first()
                 push(Layer.Play(PlayTarget(MediaType.TV, title.id, next.season, next.episode), list.version))
             } catch (error: SeanceError) {
-                say(message(error.failure))
+                say(message(error))
             }
         }
     }
 
-    fun import(name: String, input: SourceInput) = attempt { library.add(name, input) }
+    fun import(name: String, input: SourceInput) = attempt {
+        library.add(name, input)
+        app.foyer.sourceAdded(input)
+    }
     fun refresh(id: Long) = attempt { library.refresh(id) }
     fun remove(id: Long) = attempt {
+        library.inputs().firstOrNull { it.first == id }?.let { app.foyer.sourceRemoved(it.second) }
         library.remove(id)
         reloadAll()
+        app.foyer.refresh()
     }
 
-    private fun attempt(action: suspend () -> Unit) {
-        app.scope.launch {
-            try {
-                action()
-            } catch (error: SeanceError) {
-                say(message(error.failure))
-            }
+    /** Efface les films et les séries de cette télé, puis les redemande au foyer ou le quitte. */
+    fun erase(leave: Boolean) = attempt {
+        app.foyer.settle()
+        try {
+            library.eraseSources()
+        } catch (error: SeanceError) {
+            app.scope.launch { app.foyer.refresh() }
+            throw error
+        }
+        layers.clear()
+        section = Section.HOME
+        cached.delete()
+        composed = 0
+        listOf(home, movies, series, universes).forEach { it.clear() }
+        if (leave) app.foyer.signOut() else app.foyer.refresh(true)
+    }
+
+    fun attempt(action: suspend () -> Unit): Job = app.scope.launch {
+        try {
+            action()
+        } catch (error: SeanceError) {
+            say(message(error))
         }
     }
 

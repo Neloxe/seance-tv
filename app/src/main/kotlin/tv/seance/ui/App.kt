@@ -69,7 +69,12 @@ fun App(app: SeanceApp) = CompositionLocalProvider(LocalApp provides app) {
         if (known != null) {
             if (known.sources.isEmpty() && known.activity == null || app.settings.tmdbKey == null) {
                 // Première ouverture : rien d'autre à montrer que la connexion.
-                CompositionLocalProvider(LocalMemory provides remember { Memory() }) { ConnectScreen(needsSource = known.sources.isEmpty()) }
+                // Une seule page pour le téléphone, quel que soit le chemin choisi.
+                val pairing = rememberPairing({ doorStep(app) }, true) { }
+                val alone = !app.foyer.enabled || app.door.alone
+                CompositionLocalProvider(LocalMemory provides remember(alone) { Memory() }) {
+                    if (alone) ConnectScreen(known.sources.isEmpty(), app.settings.tmdbKey == null, first = true, shared = pairing) else DoorScreen(true, pairing)
+                }
             } else Levels(app)
         }
         Notice(state.notice, Modifier.align(Alignment.BottomCenter))
@@ -82,6 +87,9 @@ fun App(app: SeanceApp) = CompositionLocalProvider(LocalApp provides app) {
 @Composable
 private fun Levels(app: SeanceApp) {
     val state = app.state
+    // De retour de l'écran d'entrée : les éléments d'avant n'existent plus, le premier de la page prend la main.
+    // Avant que la page se compose : après, elle croirait encore attendre et reprendrait la main au menu.
+    remember { state.memories.values.forEach { it.enter() } }
     Level(state.layers.isEmpty() && state.menu == null, state.layers.isEmpty(), state.memories.getValue(state.section)) { Shell(app) }
     state.layers.forEachIndexed { i, layer ->
         key(layer) {
@@ -96,7 +104,8 @@ private fun Levels(app: SeanceApp) {
                     is Layer.Trailer -> TrailerScreen(layer.key)
                     is Layer.Match -> MatchScreen(layer)
                     is Layer.Review -> ReviewScreen()
-                    is Layer.Connect -> ConnectScreen(layer.source) { state.pop() }
+                    is Layer.Connect -> ConnectScreen(layer.source, !layer.source) { state.pop() }
+                    is Layer.Home -> HouseholdScreen()
                 }
             }
         }
@@ -130,6 +139,7 @@ private fun Shell(app: SeanceApp) {
     val holder = rememberSaveableStateHolder()
     var open by remember { mutableStateOf(false) }
     val rail = remember { Section.entries.associateWith { FocusRequester() } }
+    val asked = app.foyer.status.collectAsState().value?.requests?.isNotEmpty() == true
     val active = LocalActive.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -194,8 +204,8 @@ private fun Shell(app: SeanceApp) {
                         val color = if (focused) LampInk else if (current) Lamp else Muted
                         Box {
                             Glyph(Icon.valueOf(section.name), 20.dp, color)
-                            // Pastille : une mise à jour attend dans les réglages.
-                            if (section == Section.SETTINGS && app.updates.step is tv.seance.Updates.Step.Ready) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(8.dp).background(if (focused) LampInk else Lamp, androidx.compose.foundation.shape.CircleShape))
+                            // Pastille : une mise à jour ou une demande d'accès attend dans les réglages.
+                            if (section == Section.SETTINGS && (app.updates.step is tv.seance.Updates.Step.Ready || asked)) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(8.dp).background(if (focused) LampInk else Lamp, androidx.compose.foundation.shape.CircleShape))
                         }
                         if (open) T(section.label, Type.strong, Modifier.padding(start = 18.dp), if (focused) LampInk else Ink, 1)
                     }
@@ -214,7 +224,7 @@ private fun LibraryBadge(open: Boolean) {
     val status by LocalApp.current.library.status.collectAsState()
     val s = status
     Row(Modifier.height(36.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (s?.activity != null) {
+        if (s?.activity != null && !(s.quiet && s.activity == Activity.IMPORT)) {
             val done = if (s.total == 0) 0f else 1 - s.pending.toFloat() / s.total
             Hall(28.dp, scene = if (s.activity == Activity.IMPORT) Scenes.arriving else Scenes.filling, input = done)
             if (open) T(progress(s), Type.small, Modifier.padding(start = 14.dp), Muted, 2)
@@ -236,7 +246,7 @@ private fun LibraryPopup(modifier: Modifier) {
     val s = status ?: return
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(s.activity) {
-        shown = s.activity == Activity.IMPORT || s.activity == Activity.MATCH && s.pending > 100
+        shown = s.activity == Activity.IMPORT && !s.quiet || s.activity == Activity.MATCH && s.pending > 100
         if (shown) {
             delay(if (s.activity == Activity.IMPORT) 60_000 else 9000)
             shown = false

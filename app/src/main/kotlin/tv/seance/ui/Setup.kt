@@ -54,13 +54,20 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tv.seance.BuildConfig
 import tv.seance.Layer
 import tv.seance.Pairing
 import tv.seance.Updates
+import tv.seance.core.Account
+import tv.seance.core.AccountState
+import tv.seance.core.HomeState
+import tv.seance.core.HomeStatus
 import tv.seance.core.LibraryEntry
+import tv.seance.core.LibraryStatus
 import tv.seance.core.MatchStatus
 import tv.seance.core.MediaType
 import tv.seance.core.SeanceError
@@ -69,30 +76,45 @@ import tv.seance.core.Title
 import tv.seance.core.cleanName
 import tv.seance.message
 
-private fun qr(text: String): Bitmap {
+fun qr(text: String): Bitmap {
     val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M))
     return Bitmap.createBitmap(IntArray(matrix.width * matrix.height) { if (matrix[it % matrix.width, it / matrix.width]) 0xFF0C1518.toInt() else 0xFFEDF1EA.toInt() }, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
 }
 
-/** Connexion : au téléphone par QR code, ou avec le clavier de la télé. */
+/** La page servie au téléphone vit autant que l'écran. */
 @Composable
-fun ConnectScreen(needsSource: Boolean, onDone: () -> Unit = {}) {
+fun rememberPairing(step: () -> Pairing.Step, choice: Boolean = false, onDone: () -> Unit): Pairing? {
     val app = LocalApp.current
-    var typing by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf<Pairing?>(null) }
-    val needsKey = remember { app.settings.tmdbKey == null }
     DisposableEffect(Unit) {
-        val opened = Pairing(app, needsKey, onDone)
+        val opened = Pairing(app, step, choice, onDone)
         pairing = opened
         onDispose { opened.close() }
     }
+    return pairing
+}
+
+/** Ses propres sources : au téléphone par QR code, ou avec le clavier de la télé. */
+@Composable
+fun ConnectScreen(needsSource: Boolean, needsKey: Boolean, first: Boolean = false, shared: Pairing? = null, onDone: () -> Unit = {}) {
+    val app = LocalApp.current
+    var typing by remember { mutableStateOf(false) }
+    val pairing = shared ?: rememberPairing({ Pairing.Step.Source(needsSource, needsKey) }, onDone = onDone)
     if (typing) return CompositionLocalProvider(LocalMemory provides remember { Memory() }) { TypeForm(needsSource, needsKey, { typing = false }, onDone) }
     Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), Arrangement.spacedBy(64.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Hall(64.dp)
             T(if (needsSource) "Connectez votre abonnement" else "Votre clé TMDB", Type.hero, Modifier.padding(top = 20.dp))
-            T("Scannez ce code avec votre téléphone, relié au même Wi-Fi que la télé. Vous y taperez vos identifiants tranquillement ; ils vont droit à la télé et y restent, chiffrés.", modifier = Modifier.padding(top = 12.dp, bottom = 24.dp), color = Muted)
-            Button("Écrire avec la télécommande", { typing = true }, initial = true)
+            T(
+                if (needsSource) "Scannez le code avec votre téléphone pour taper vos identifiants. Ils restent chiffrés sur la télé."
+                else "Scannez le code avec votre téléphone pour coller votre clé, gratuite sur themoviedb.org.",
+                modifier = Modifier.padding(top = 12.dp, bottom = 24.dp), color = Muted
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(if (needsSource) "Les entrer ici" else "L’entrer ici", { typing = true }, initial = true)
+                if (first && app.foyer.enabled) Button("Entrer avec mon e-mail", { app.door.alone = false })
+                if (first) UpdateButton()
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val url = pairing?.url
@@ -106,7 +128,7 @@ fun ConnectScreen(needsSource: Boolean, onDone: () -> Unit = {}) {
 }
 
 @Composable
-private fun TypeForm(needsSource: Boolean, needsKey: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
+fun TypeForm(needsSource: Boolean, needsKey: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val values = remember { mutableStateMapOf<String, String>() }
@@ -131,7 +153,7 @@ private fun TypeForm(needsSource: Boolean, needsKey: Boolean, onBack: () -> Unit
                         Pairing.connect(app, values.mapValues { it.value.trim() })
                         onDone()
                     } catch (failure: SeanceError) {
-                        error = message(failure.failure)
+                        error = message(failure)
                     } finally {
                         busy = false
                     }
@@ -142,7 +164,7 @@ private fun TypeForm(needsSource: Boolean, needsKey: Boolean, onBack: () -> Unit
 }
 
 @Composable
-private fun Field(label: String, value: String?, type: KeyboardType = KeyboardType.Text, initial: Boolean = false, onChange: (String) -> Unit) {
+fun Field(label: String, value: String?, type: KeyboardType = KeyboardType.Text, initial: Boolean = false, onChange: (String) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val requester = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -165,10 +187,14 @@ private fun Field(label: String, value: String?, type: KeyboardType = KeyboardTy
 }
 
 @Composable
-private fun Group(heading: String, content: @Composable () -> Unit) = Column(Modifier.widthIn(max = 620.dp).padding(bottom = 22.dp)) {
+fun Group(heading: String, content: @Composable () -> Unit) = Column(Modifier.widthIn(max = 620.dp).padding(bottom = 22.dp)) {
     T(heading, Type.heading, Modifier.padding(start = 14.dp, bottom = 4.dp))
     content()
 }
+
+/** Au-delà, une source n'est plus relue comme prévu. */
+private const val STALE = 4 * 24 * 3600_000L
+private enum class Ask { SOURCE, ERASE }
 
 @Composable
 fun SettingsScreen() {
@@ -176,55 +202,153 @@ fun SettingsScreen() {
     val state = app.state
     val status by app.library.status.collectAsState()
     val s = status ?: return Waiting()
-    var asking by remember { mutableStateOf<SourceInfo?>(null) }
+    val home = app.foyer.status.collectAsState().value ?: HomeStatus()
+    var asking by remember { mutableStateOf<Ask?>(null) }
+    var chosen by remember { mutableStateOf<SourceInfo?>(null) }
     // Prête, la mise à jour passe en tête : deux touches suffisent depuis le menu.
     val due = app.updates.step.let { it is Updates.Step.Ready || it is Updates.Step.Installing }
+    val late = s.sources.filter { System.currentTimeMillis() - it.importedAt > STALE }
+    val toSolve = home.requests.isNotEmpty() || home.state == HomeState.EXPIRED || home.state == HomeState.ACCEPTED || late.isNotEmpty() || s.error != null
+    var images by remember { mutableStateOf<Long?>(null) }
+    var base by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(s.sources, s.activity) {
+        withContext(Dispatchers.IO) {
+            images = imageCache(app)?.size
+            val file = app.getDatabasePath("library.db")
+            base = listOf("", "-wal").sumOf { file.resolveSibling(file.name + it).length() }
+        }
+    }
+    val open = { state.push(Layer.Home()) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
             item { T("Réglages", Type.hero, Modifier.padding(start = 14.dp, bottom = 20.dp)) }
             if (due) item { Group("Mise à jour") { UpdateChoice(true) } }
+            if (toSolve) item {
+                Group("À voir") {
+                    if (home.requests.isNotEmpty()) Choice(plural(home.requests.size, "demande d’accès", "demandes d’accès"), open, home.requests.joinToString(", ") { it.email }, icon = Icon.PLUS, initial = !due)
+                    if (home.state == HomeState.EXPIRED) Choice("Reconnecter la télé au foyer", open, "La connexion a expiré. Un code par e-mail suffit.", icon = Icon.RESTART, initial = !due)
+                    if (home.state == HomeState.ACCEPTED) Choice("Entrer dans le foyer", open, "Votre adresse est acceptée", icon = Icon.CHECK, initial = !due)
+                    late.forEachIndexed { i, source -> Choice("${source.name} n’est plus à jour", { state.refresh(source.id) }, "Dernière lecture le ${formatMoment(source.importedAt)}. OK pour réessayer.", icon = Icon.RESTART, initial = !due && i == 0) }
+                    s.error?.let { Choice("Reprendre l’identification", { app.library.resume() }, message(it), icon = Icon.RESTART, initial = !due) }
+                }
+            }
+            if (app.foyer.enabled) item {
+                Group("Mon foyer") {
+                    val first = !due && !toSolve
+                    if (home.state == HomeState.ON) Choice("Mon foyer", open, listOfNotNull(home.email, if (home.sharedSources > 0) plural(home.sharedSources, "source fournie", "sources fournies") else null, if (home.admin) plural(home.members.size, "personne") else null).joinToString(", "), icon = Icon.HOME, initial = first)
+                    else Choice(if (home.state == HomeState.WAITING) "Demande en attente" else "Rejoindre un foyer", open, if (home.state == HomeState.WAITING) "L’administrateur doit accepter ${home.email}" else "Les mêmes films et séries sur tous vos appareils, sans rien régler", icon = Icon.HOME, initial = first)
+                }
+            }
             item {
-                Group("Bibliothèque") {
+                Group("Films et séries") {
                     s.sources.forEachIndexed { i, source ->
                         val count = listOfNotNull(if (source.movies > 0) plural(source.movies, "film") else null, if (source.series > 0) plural(source.series, "série") else null).joinToString(" et ")
-                        Choice(source.name, { asking = source }, "$count, relu tous les jours", icon = Icon.LAYERS, initial = i == 0 && !due)
+                        Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count, ${if (source.id in home.managed) "fournie par le foyer" else "relue tous les jours"}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled)
                     }
-                    Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, icon = Icon.PLUS)
+                    Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
                     val review = (s.counts[MatchStatus.REVIEW] ?: 0) + (s.counts[MatchStatus.NONE] ?: 0)
                     if (review > 0) Choice("Titres à vérifier", { state.push(Layer.Review()) }, "${plural(review, "titre")} dont la fiche reste à confirmer", icon = Icon.SEARCH)
-                    val detail = s.activity?.let { progress(s) } ?: s.error?.let(::message) ?: "${plural(s.matched, "vidéo reconnue", "vidéos reconnues")} sur ${formatCount(s.total)}"
-                    Choice(if (s.error != null) "Reprendre l’identification" else "Identification", { app.library.resume() }, detail, icon = Icon.UNIVERSES)
+                    T(s.activity?.let { progress(s) } ?: "${plural(s.matched, "vidéo reconnue", "vidéos reconnues")} sur ${formatCount(s.total)}", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
                 }
             }
             item {
                 Group("Lecture") {
                     Choice(if (app.settings.original) "Version originale sous-titrée" else "Version française", { app.settings.original = !app.settings.original }, "Langue choisie d’office. OK pour changer.", icon = Icon.SPEECH)
+                    Choice("Enchaîner les épisodes", { app.settings.chain = !app.settings.chain }, if (app.settings.chain) "Le suivant démarre tout seul" else "Séance attend votre accord", app.settings.chain, Icon.NEXT)
                     Choice("Bandes-annonces automatiques", { app.settings.trailers = !app.settings.trailers }, if (app.settings.trailers) "Elles démarrent quand vous vous arrêtez sur un titre" else "Seulement depuis la fiche", app.settings.trailers, Icon.TRAILER)
                 }
             }
             item {
-                Group("TMDB") { Choice("Changer la clé", { app.settings.tmdbKey = null; app.state.section = tv.seance.Section.HOME; app.library.use(null, null) }, "Affiches, résumés et bandes-annonces viennent de themoviedb.org. Séance n’est ni approuvée ni certifiée par TMDB.", icon = Icon.SETTINGS) }
+                Group("Affiches et fiches") {
+                    val given = home.state == HomeState.ON && home.sharedKey == true && !home.admin
+                    if (given) T("Fournies par la clé TMDB du foyer.", modifier = Modifier.padding(start = 14.dp), color = Muted)
+                    else Choice("Changer la clé TMDB", { state.push(Layer.Connect(false)) }, if (home.admin) "Le foyer recevra la nouvelle" else null, icon = Icon.SETTINGS)
+                    T("Affiches, résumés et bandes-annonces viennent de themoviedb.org. Séance n’est ni approuvée ni certifiée par TMDB.", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
+                }
+            }
+            item {
+                Group("Données sur cette télé") {
+                    Choice("Vider les images gardées", {
+                        app.scope.launch {
+                            withContext(Dispatchers.IO) {
+                                imageCache(app)?.clear()
+                                app.http.cache?.evictAll()
+                            }
+                            images = 0
+                            state.say("Images effacées. Elles reviendront au fil de vos visites.")
+                        }
+                    }, images?.let(::formatSize), icon = Icon.ERASE)
+                    if (s.sources.isNotEmpty()) Choice("Effacer les films et les séries", { asking = Ask.ERASE }, "Listes et identifiants des sources${base?.let { ", ${formatSize(it)}" } ?: ""}", icon = Icon.ERASE)
+                }
                 if (app.updates.enabled && !due) Group("Application") { UpdateChoice(false) }
                 else T("Séance ${BuildConfig.VERSION_NAME}", Type.small, Modifier.padding(start = 14.dp), Muted)
             }
         }
         Aside(asking != null) {
-            val source = asking ?: return@Aside
             val close = { asking = null }
-            var sure by remember { mutableStateOf(false) }
-            CompositionLocalProvider(LocalMemory provides remember(sure) { Memory() }) {
-                SidePanel(if (sure) "Retirer ${source.name} ?" else source.name, close) {
-                    if (!sure) {
-                        Choice("Actualiser maintenant", { state.refresh(source.id); close() }, "Dernière lecture le ${java.text.SimpleDateFormat("d MMMM à HH:mm", java.util.Locale.FRENCH).format(source.importedAt)}", icon = Icon.RESTART, initial = true)
-                        Choice("Retirer cette source", { sure = true }, icon = Icon.CLOSE)
-                    } else {
-                        T("Ses films et ses séries quittent la télé. Vos avis, vos reprises et vos corrections sont gardés.", modifier = Modifier.padding(bottom = 14.dp), color = Muted)
-                        key(sure) { Choice("Garder", close, icon = Icon.CHECK, initial = true) }
-                        Choice("Retirer", { state.remove(source.id); close() }, icon = Icon.CLOSE)
-                    }
-                }
+            if (asking == Ask.ERASE) ErasePanel(s, home, close)
+            else chosen?.let { SourcePanel(it, home, close) }
+        }
+    }
+}
+
+private fun imageCache(app: tv.seance.SeanceApp) = coil3.SingletonImageLoader.get(app).diskCache
+
+@Composable
+private fun SourcePanel(source: SourceInfo, home: HomeStatus, close: () -> Unit) {
+    val app = LocalApp.current
+    val state = app.state
+    var sure by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf<String?>("Vérification de l’abonnement…") }
+    LaunchedEffect(source.id) {
+        account = try {
+            app.library.account(source.id)?.let(::describe)
+        } catch (error: SeanceError) {
+            message(error)
+        }
+    }
+    val given = source.id in home.managed
+    CompositionLocalProvider(LocalMemory provides remember(sure) { Memory() }) {
+        SidePanel(if (sure) "Retirer ${source.name} ?" else source.name, close) {
+            if (!sure) {
+                account?.let { T(it, modifier = Modifier.padding(bottom = 14.dp), color = Muted) }
+                Choice("Actualiser maintenant", { state.refresh(source.id); close() }, "Dernière lecture le ${formatMoment(source.importedAt)}", icon = Icon.RESTART, initial = true)
+                if (given && !home.admin) T("Fournie par le foyer : seul son administrateur peut la retirer.", Type.small, Modifier.padding(start = 14.dp, top = 8.dp), Muted)
+                else Choice("Retirer cette source", { sure = true }, icon = Icon.CLOSE)
+            } else {
+                T(if (given) "Elle quitte aussi le foyer et tous ses appareils. Vos avis, vos reprises et vos corrections sont gardés." else "Ses films et ses séries quittent la télé. Vos avis, vos reprises et vos corrections sont gardés.", modifier = Modifier.padding(bottom = 14.dp), color = Muted)
+                key(sure) { Choice("Garder", close, icon = Icon.CHECK, initial = true) }
+                Choice("Retirer", { state.remove(source.id); close() }, icon = Icon.CLOSE)
             }
         }
+    }
+}
+
+private fun describe(account: Account): String = when (account.state) {
+    AccountState.EXPIRED -> "Abonnement expiré${account.expires?.let { " le ${formatDay(it)}" } ?: ""}."
+    AccountState.REFUSED -> "Le fournisseur refuse cet abonnement."
+    AccountState.ACTIVE -> listOfNotNull(
+        account.max?.let { "${plural(it, "lecture")} à la fois${account.active?.let { n -> ", $n en cours" } ?: ""}" },
+        account.expires?.let { "valable jusqu’au ${formatDay(it)}" }
+    ).joinToString(", ").ifEmpty { "Abonnement actif" }.replaceFirstChar { it.uppercase() } + "."
+}
+
+@Composable
+private fun ErasePanel(s: LibraryStatus, home: HomeStatus, close: () -> Unit) {
+    val state = LocalApp.current.state
+    val joined = home.state == HomeState.ON || home.state == HomeState.EXPIRED
+    val own = s.sources.filter { it.id !in home.managed }
+    SidePanel("Effacer les films et les séries ?", close) {
+        T(
+            "Les listes et les identifiants des sources quittent cette télé. Vos reprises, Ma liste et vos avis sont gardés." +
+                if (joined && own.isNotEmpty()) " ${own.joinToString(", ") { it.name }} ne vient pas du foyer : il faudra la ressaisir." else "",
+            modifier = Modifier.padding(bottom = 14.dp), color = Muted
+        )
+        Choice("Garder", close, icon = Icon.CHECK, initial = true)
+        if (joined) {
+            if (home.state == HomeState.ON) Choice("Effacer et recevoir à nouveau", { close(); state.erase(false) }, "Le foyer renvoie tout aussitôt", icon = Icon.RESTART)
+            Choice("Effacer et quitter le foyer", { close(); state.erase(true) }, icon = Icon.CLOSE)
+        } else Choice("Effacer", { close(); state.erase(false) }, icon = Icon.ERASE)
     }
 }
 
@@ -282,7 +406,7 @@ fun ReviewScreen() {
                             app.library.assign(entry.workId, entry.tmdb!!.id)
                             entries = entries?.filter { it.workId != entry.workId }
                         } catch (error: SeanceError) {
-                            state.say(message(error.failure))
+                            state.say(message(error))
                         }
                     }
                 }, icon = Icon.CHECK, initial = i == 0)
@@ -305,7 +429,7 @@ fun MatchScreen(layer: Layer.Match) {
         found = try {
             if (query.isBlank()) emptyList() else app.library.search(layer.type, query.trim())
         } catch (error: SeanceError) {
-            state.say(message(error.failure))
+            state.say(message(error))
             emptyList()
         }
     }
@@ -316,7 +440,7 @@ fun MatchScreen(layer: Layer.Match) {
             state.say(if (id == null) "Ce nom n’a plus de fiche" else "Fiche corrigée")
             state.touch()
         } catch (error: SeanceError) {
-            state.say(message(error.failure))
+            state.say(message(error))
         }
     }
     Column(Modifier.fillMaxSize().padding(start = Edge, top = EdgeY, end = Edge)) {

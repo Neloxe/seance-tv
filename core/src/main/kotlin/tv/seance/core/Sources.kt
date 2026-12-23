@@ -1,7 +1,9 @@
 package tv.seance.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.DecodeSequenceMode
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +15,8 @@ import okhttp3.Request
 import java.io.IOException
 import java.io.InputStream
 import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 data class ImportedItem(
@@ -23,6 +27,14 @@ data class ImportedItem(
     /** Date d'ajout annoncée par le fournisseur, en millisecondes. */
     val added: Long? = null
 )
+
+private const val MB = 1L shl 20
+/** Très au-dessus des vraies listes : une source défaillante ne doit pas remplir la mémoire de la télé. */
+const val MAX_LIST = 300 * MB
+private const val MAX_DETAILS = 20 * MB
+private const val MAX_ITEMS = 400_000
+/** Aucun vrai titre n'est aussi long, et le nettoyage des noms ralentit très vite avec leur longueur. */
+private const val NAME = 300
 
 private val VIDEO_FILE = Regex("(?i)\\.(?:mp4|mkv|avi|mov|m4v|wmv|mpe?g|flv|webm)(?:$|\\?)")
 private val HAS_SCHEME = Regex("(?i)^[a-z]+://.*")
@@ -56,7 +68,7 @@ fun m3uEntries(lines: Sequence<String>): Sequence<Pair<String, String>> = sequen
         first = false
         if (line.startsWith("#EXTINF:", ignoreCase = true)) name = parseExtinf(line)
         else if (!line.startsWith("#") && name.isNotEmpty()) {
-            yield(name to line)
+            yield(name.take(NAME) to line)
             name = ""
         }
     }
@@ -68,23 +80,62 @@ fun parseM3u(lines: Sequence<String>, onCount: (Int) -> Unit = {}): List<Importe
         val type = classify(name, url) ?: continue
         // Les épisodes d'une même série ne forment qu'une entrée.
         val label = if (type == MediaType.TV) seriesName(name) else name
-        if (items.putIfAbsent("$type:$label", ImportedItem(type, label, label)) == null && items.size % 500 == 0) onCount(items.size)
+        if (items.putIfAbsent("$type:$label", ImportedItem(type, label, label)) == null) {
+            if (items.size > MAX_ITEMS) throw SeanceError(Failure.SOURCE_TOO_BIG)
+            if (items.size % 500 == 0) onCount(items.size)
+        }
     }
     return items.values.toList()
 }
 
 fun positive(value: Double?): Int? = value?.takeIf { it > 0 && it % 1.0 == 0.0 && it < Int.MAX_VALUE }?.toInt()
 
+/** Compte les octets une fois décompressés, sans croire la taille annoncée. */
+class Capped(private val from: InputStream, private val limit: Long) : InputStream() {
+    private var size = 0L
+    private fun count(n: Int): Int {
+        if (n > 0) size += n
+        if (size > limit) throw SeanceError(Failure.SOURCE_TOO_BIG)
+        return n
+    }
+
+    override fun read(): Int = from.read().also { if (it >= 0) count(1) }
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = count(from.read(buffer, offset, length))
+    override fun close() = from.close()
+}
+
+private fun whole(value: String?): Long? = value?.trim()?.toDoubleOrNull()?.takeIf { it >= 0 && it % 1.0 == 0.0 }?.toLong()
+
+private fun moment(value: String?): Long? {
+    // En secondes chez presque tous, parfois en millisecondes, ou en toutes lettres. Zéro : sans fin.
+    whole(value)?.let { return if (it == 0L) null else if (it > 100_000_000_000) it else it * 1000 }
+    return value?.let { runCatching { LocalDate.parse(it.trim().take(10)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull() }
+}
+
+fun readAccount(info: JsonObject, now: Long = System.currentTimeMillis()): Account {
+    val expires = moment(info.text("exp_date"))
+    val status = info.text("status").orEmpty().lowercase()
+    return Account(
+        // Zéro veut dire « sans maximum », ou « non précisé ».
+        whole(info.text("max_connections"))?.toInt()?.takeIf { it > 0 }, whole(info.text("active_cons"))?.toInt(), expires,
+        when {
+            status == "expired" || expires != null && expires < now -> AccountState.EXPIRED
+            info.int("auth") != 1 || status == "banned" || status == "disabled" -> AccountState.REFUSED
+            else -> AccountState.ACTIVE
+        }
+    )
+}
+
 /** Accès à la source de l'utilisateur. Les erreurs ne citent jamais l'adresse : elle contient souvent les identifiants. */
 class SourceClient(base: OkHttpClient = OkHttpClient()) {
     private val http = base.newBuilder().cache(null).readTimeout(120, TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS).build()
 
-    private suspend fun <T> read(url: HttpUrl, action: (InputStream) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> read(url: HttpUrl, limit: Long, action: (InputStream) -> T): T = withContext(Dispatchers.IO) {
         try {
             http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
                 if (response.code == 401 || response.code == 403) throw SeanceError(Failure.SOURCE_AUTH)
                 if (!response.isSuccessful) throw SeanceError(Failure.SOURCE_UNREACHABLE)
-                action(response.body!!.byteStream())
+                action(Capped(response.body!!.byteStream(), limit))
             }
         } catch (error: IOException) {
             throw SeanceError(Failure.SOURCE_UNREACHABLE)
@@ -92,7 +143,7 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
     }
 
     suspend fun <T> m3u(input: SourceInput.M3u, action: (Sequence<String>) -> T): T =
-        read(httpUrl(input.url)) { stream -> stream.bufferedReader().useLines(action) }
+        read(httpUrl(input.url), MAX_LIST) { stream -> stream.bufferedReader().useLines(action) }
 
     private fun root(input: SourceInput.Xtream): String {
         val url = httpUrl(input.server)
@@ -104,13 +155,14 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
             .addQueryParameter("username", input.username).addQueryParameter("password", input.password)
             .apply { for ((name, value) in params) addQueryParameter(name, value) }.build()
 
-    suspend fun call(input: SourceInput.Xtream, vararg params: Pair<String, String>): JsonObject? = read(api(input, *params)) { stream ->
-        runCatching { json.parseToJsonElement(stream.bufferedReader().readText()) }.getOrElse { throw SeanceError(Failure.SOURCE_INVALID) }.obj
+    suspend fun call(input: SourceInput.Xtream, vararg params: Pair<String, String>): JsonObject? = read(api(input, *params), MAX_DETAILS) { stream ->
+        val text = stream.bufferedReader().readText()
+        runCatching { json.parseToJsonElement(text) }.getOrElse { throw SeanceError(Failure.SOURCE_INVALID) }.obj
     }
 
     /** Un catalogue pèse plusieurs dizaines de Mo : on le lit élément par élément. */
     @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun each(input: SourceInput.Xtream, action: String, use: (JsonObject) -> Unit) = read(api(input, "action" to action)) { stream ->
+    private suspend fun each(input: SourceInput.Xtream, action: String, use: (JsonObject) -> Unit) = read(api(input, "action" to action), MAX_LIST) { stream ->
         try {
             for (row in json.decodeToSequence<JsonObject>(stream.buffered(1 shl 16), DecodeSequenceMode.ARRAY_WRAPPED)) use(row)
         } catch (_: IllegalArgumentException) {
@@ -121,6 +173,19 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
     fun file(input: SourceInput.Xtream, kind: String, id: String, extension: String): String {
         val encode = { text: String -> URLEncoder.encode(text, "UTF-8").replace("+", "%20") }
         return "${root(input)}/$kind/${encode(input.username)}/${encode(input.password)}/${encode(id)}.$extension"
+    }
+
+    /** Une liste M3U ne dit rien de l'abonnement. Une panne du fournisseur ne doit rien empêcher : null aussi. */
+    suspend fun account(input: SourceInput, patience: Long): Account? = if (input !is SourceInput.Xtream) null else withTimeoutOrNull(patience) {
+        try {
+            runInterruptible(Dispatchers.IO) { quick(api(input)) }?.child("user_info")?.let { readAccount(it) }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun quick(url: HttpUrl): JsonObject? = http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+        runCatching { json.parseToJsonElement(Capped(response.body!!.byteStream(), MB).bufferedReader().readText()).obj }.getOrNull()
     }
 
     /** Vérifie les identifiants sans rien importer. */
@@ -142,12 +207,13 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
                 ArrayList<ImportedItem>().also { found ->
                     val collect = { type: MediaType, idField: String ->
                         { row: JsonObject ->
-                            val name = (row.filled("name") ?: row.filled("title"))?.trim()
+                            val name = (row.filled("name") ?: row.filled("title"))?.take(NAME)?.trim()
                             val id = row.filled(idField)
                             if (name != null && id != null) {
                                 val year = sequenceOf("year", "release_date", "releaseDate", "releasedate")
                                     .firstNotNullOfOrNull { key -> row.text(key)?.let { YEAR_START.find(it)?.value?.toInt() } }
                                 val added = positive(row.number("added") ?: row.number("last_modified"))
+                                if (found.size >= MAX_ITEMS) throw SeanceError(Failure.SOURCE_TOO_BIG)
                                 found += ImportedItem(type, id, name, year, positive(row.number("tmdb") ?: row.number("tmdb_id")), added?.let { it * 1000L })
                                 if (found.size % 250 == 0) onCount(found.size)
                             }

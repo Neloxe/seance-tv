@@ -91,7 +91,7 @@ fun SheetScreen(title: Title) {
             episodes = app.library.episodes(title.id, version, app.settings.original)
             trouble = null
         } catch (error: SeanceError) {
-            trouble = message(error.failure)
+            trouble = message(error)
         }
     }
     val details = sheet?.details

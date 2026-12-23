@@ -48,6 +48,10 @@ private val FOUR_DIGITS = Regex("\\d{4}")
 private val BARE_YEAR = Regex("^(.+?)[\\s,|\\-]+((?:19|20)\\d{2})\\b(.*)$")
 private val FROM_BRACKET = Regex("[(\\[].*$")
 
+/** Même indice, même recherche TMDB : sert à ne pas refaire celle d'un titre déjà reconnu dans une autre source. */
+fun clueOf(name: String, year: Int?): String =
+    cleanName(name).firstOrNull()?.let { "${normalize(it.title)}|${it.year ?: year ?: ""}" } ?: ""
+
 /** « FR | Dune.Part.Two (2024) 4K MULTI » → recherches TMDB, de la plus à la moins probable. */
 fun cleanName(raw: String): List<NameQuery> {
     // NFKC ramène les exposants décoratifs (ᴴᴰ, ⁴ᴷ) à des lettres ordinaires.

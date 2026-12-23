@@ -12,6 +12,7 @@ stop() { echo "✗ $1" >&2; exit 1; }
 
 ancienne=$(sed -n 's/^seance.version=//p' gradle.properties)
 dossier=$(sed -n 's/^seance.updates=//p' gradle.properties)
+grep -qE '^seance\.foyer\.url=https://.+' local.properties && grep -qE '^seance\.foyer\.cle=sb_publishable_.+' local.properties || stop "le service du foyer manque dans local.properties : l'app serait publiée sans foyer"
 version=${ancienne%.*}.$((${ancienne#*.} + 1))
 code=$((${version%.*} * 1000 + ${version#*.}))
 depot=$(sed -nE 's|^https://github.com/([^/]+/[^/]+)/releases/latest/download$|\1|p' <<< "$dossier")
@@ -34,7 +35,7 @@ grep -q "versionCode='$code'" <<< "$fiche" || stop "le numéro de version ne cor
 if [ -z "$essai" ]; then
   # Une adresse d'essai restée dans le fichier couperait l'app de TMDB ou des mises à jour.
   textes=$(unzip -p "$apk" 'classes*.dex' | strings)
-  grep -qF "https://api.themoviedb.org/3" <<< "$textes" && grep -qF "$dossier" <<< "$textes" && ! grep -qF "10.0.2.2" <<< "$textes" || stop "ce fichier contient une adresse d'essai"
+  grep -qF "https://api.themoviedb.org/3" <<< "$textes" && grep -qF "$dossier" <<< "$textes" && grep -qF "$(sed -n 's/^seance.foyer.url=//p' local.properties)" <<< "$textes" && ! grep -qE "10\.0\.2\.2:[0-9]+/3|sb_secret_|service_role" <<< "$textes" || stop "ce fichier contient une adresse d'essai"
 fi
 
 sortie=build/publication; mkdir -p "$sortie"; rm -f "$sortie"/seance-tv*.apk "$sortie"/tv.json
@@ -56,6 +57,4 @@ read -r -p "Publier Séance TV $version pour tous sur github.com/$depot ? (oui/n
 sed -i '' "s/^seance.version=.*/seance.version=$version/" gradle.properties
 git commit -qm "Version $version" gradle.properties && git push -q
 gh release create "v$version" "$sortie/$fichier" "$sortie/seance-tv.apk" "$sortie/tv.json" --repo "$depot" --title "Séance TV $version" --notes "$notes" --latest
-# La 1.1 regarde encore l'ancien dépôt : à retirer quand plus aucune télé ne l'utilise.
-if [ "$version" = 1.2 ]; then gh release create "v$version" "$sortie/$fichier" "$sortie/seance-tv.apk" "$sortie/tv.json" --repo Neloxe/seance-releases --title "Séance TV $version" --notes "$notes" --latest; fi
 echo "✓ Séance TV $version est publiée"

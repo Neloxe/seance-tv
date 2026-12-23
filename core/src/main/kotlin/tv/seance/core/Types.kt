@@ -12,11 +12,17 @@ enum class MediaType(val id: String) {
 
 enum class Failure {
     INVALID_KEY, NETWORK, RATE_LIMIT, NOT_FOUND, UNKNOWN,
-    SOURCE_AUTH, SOURCE_UNREACHABLE, SOURCE_INVALID, SOURCE_EMPTY, BUSY,
-    STREAM_MISSING
+    SOURCE_AUTH, SOURCE_UNREACHABLE, SOURCE_INVALID, SOURCE_EMPTY, SOURCE_PARTIAL, SOURCE_TOO_BIG, BUSY,
+    STREAM_MISSING, STREAM_REFUSED, STREAM_LIMIT, STREAM_FAILED, ACCOUNT_EXPIRED,
+    HOME_OFFLINE, HOME_OUTDATED, HOME_WAIT, HOME_EMAIL, HOME_CODE, HOME_EXPIRED, HOME_REMOVED, HOME_FULL, HOME_UNINVITED
 }
 
-class SeanceError(val failure: Failure, cause: Throwable? = null) : Exception(failure.name, cause)
+class SeanceError(val failure: Failure, cause: Throwable? = null, /** Précise un refus de lecture. */ val account: Account? = null) : Exception(failure.name, cause)
+
+enum class AccountState { ACTIVE, EXPIRED, REFUSED }
+
+/** Ce que le fournisseur dit de l'abonnement ; null pour ce qu'il ne dit pas. */
+data class Account(val max: Int?, val active: Int?, val expires: Long?, val state: AccountState)
 
 @Serializable
 data class Title(
@@ -168,6 +174,9 @@ sealed interface SourceInput {
 
 data class SourceInfo(val id: Long, val name: String, val importedAt: Long, val movies: Int, val series: Int)
 
+/** Titres reconnus dans une source, sans compter deux fois les versions d'un même film. */
+data class SourceTitles(val id: Long, val movies: Int, val series: Int)
+
 /** REVIEW : une correspondance plausible, à confirmer par l'utilisateur. */
 enum class MatchStatus { PENDING, MATCHED, REVIEW, NONE }
 
@@ -180,7 +189,9 @@ data class LibraryStatus(
     val error: Failure? = null,
     val sources: List<SourceInfo> = emptyList(),
     val counts: Map<MatchStatus, Int> = emptyMap(),
-    val toEnrich: Int = 0
+    val toEnrich: Int = 0,
+    /** Actualisation que personne n'a demandée : rien à annoncer. */
+    val quiet: Boolean = false
 ) {
     val matched: Int get() = counts[MatchStatus.MATCHED] ?: 0
     val total: Int get() = counts.values.sum()
@@ -206,5 +217,7 @@ data class EpisodeList(val version: String, val episodes: List<Episode>, /** Cel
 
 data class PlayInfo(
     val target: PlayTarget, val version: String, val url: String, val start: Double,
-    val title: String, /** « S2 É4 : Titre », vide pour un film. */ val label: String, val next: Episode?, val backdrop: String?
+    val title: String, /** « S2 É4 : Titre », vide pour un film. */ val label: String, val next: Episode?, val backdrop: String?,
+    /** Autres versions capables de prendre le relais. */
+    val spares: Int = 0
 )

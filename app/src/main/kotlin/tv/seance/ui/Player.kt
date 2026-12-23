@@ -66,6 +66,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
@@ -73,6 +75,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import tv.seance.Layer
 import tv.seance.SeanceApp
+import tv.seance.core.Failure
 import tv.seance.core.MediaType
 import tv.seance.core.PlayInfo
 import tv.seance.core.PlayTarget
@@ -86,6 +89,8 @@ private const val HIDE_AFTER = 4500L
 private const val SAVE_EVERY = 10_000L
 /** Le temps que le fournisseur oublie la connexion précédente. */
 private const val RETRY_DELAY = 2500L
+/** Au-delà, une autre source ne changera rien. */
+private const val RELAYS = 3
 private const val WATCHED = 0.93
 
 private fun build(app: SeanceApp, context: android.content.Context, original: Boolean): ExoPlayer {
@@ -95,7 +100,7 @@ private fun build(app: SeanceApp, context: android.content.Context, original: Bo
     val renderers = DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
     // Une clé HDMI a peu de mémoire : on borne l'avance en octets, un film 4K la saturerait.
     val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1500, 4000).setTargetBufferBytes(80 shl 20).setPrioritizeTimeOverSizeThresholds(false).build()
-    return ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(source)).setLoadControl(load)
+    return ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(source).setLoadErrorHandlingPolicy(Refusals)).setLoadControl(load)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true).build().apply {
             trackSelectionParameters = trackSelectionParameters.buildUpon().run {
@@ -142,7 +147,12 @@ fun PlayerScreen(layer: Layer.Play) {
     var version by remember { mutableStateOf(layer.version) }
     var info by remember { mutableStateOf<PlayInfo?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<SeanceError?>(null) }
+    /** Version qui vient de casser, et comment : la suivante prend le relais au même endroit. */
+    var broken by remember { mutableStateOf<Pair<String, Failure>?>(null) }
+    var relays by remember { mutableIntStateOf(0) }
+    var force by remember { mutableStateOf(false) }
+    var resumeAt by remember { mutableLongStateOf(0) }
     var rendered by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) }
@@ -178,6 +188,8 @@ fun PlayerScreen(layer: Layer.Play) {
         rendered = false
         ended = false
         shown = false
+        relays = 0
+        resumeAt = 0
         target = next
     }
 
@@ -204,8 +216,10 @@ fun PlayerScreen(layer: Layer.Play) {
             }
             override fun onPlayerError(failure: PlaybackException) {
                 val at = player.currentPosition
+                val code = httpCode(failure)
+                val spares = relays < RELAYS && (info?.spares ?: 0) > 0
                 // Coupure ou connexion précédente encore ouverte : on réessaie au même endroit avant de déranger.
-                if (retries++ < 2 && failure.errorCode in 2000..2999) {
+                if (retries++ < (if (spares) 1 else 2) && failure.errorCode in 2000..2999 && code != 404) {
                     app.scope.launch0 {
                         delay(RETRY_DELAY)
                         if (player.playerError != null) {
@@ -215,7 +229,22 @@ fun PlayerScreen(layer: Layer.Play) {
                     }
                 } else {
                     save()
-                    error = explain(failure)
+                    val current = version ?: return
+                    app.scope.launch0 {
+                        val why = when {
+                            code == 401 || code == 403 || code == 429 || code == 458 -> app.library.refusal(current)
+                            code == 404 -> SeanceError(Failure.STREAM_MISSING)
+                            failure.errorCode in 2000..2999 -> SeanceError(Failure.SOURCE_UNREACHABLE)
+                            failure.errorCode in 3000..4999 -> SeanceError(Failure.STREAM_FAILED)
+                            else -> SeanceError(Failure.UNKNOWN)
+                        }
+                        if (spares) {
+                            relays++
+                            if (at > 0) resumeAt = at
+                            broken = current to why.failure
+                            attempt++
+                        } else error = why
+                    }
                 }
             }
         }
@@ -227,6 +256,7 @@ fun PlayerScreen(layer: Layer.Play) {
             player.release()
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             app.library.playing.value = false
+            app.library.released()
             state.touch()
         }
     }
@@ -238,15 +268,21 @@ fun PlayerScreen(layer: Layer.Play) {
     LaunchedEffect(target, attempt) {
         error = null
         try {
-            val found = app.library.play(target, version, app.settings.original)
+            val failed = broken
+            val found = app.library.play(target, version, app.settings.original, failed, force)
+            if (failed != null && found.version != failed.first) state.say("Une autre source a pris le relais")
+            broken = null
+            force = false
             info = found
             version = found.version
             val item = MediaItem.Builder().setUri(found.url).setMediaMetadata(MediaMetadata.Builder().setTitle(found.title).setSubtitle(found.label).build()).build()
-            player.setMediaItem(item, (found.start * 1000).toLong())
+            player.setMediaItem(item, if (resumeAt > 0) resumeAt else (found.start * 1000).toLong())
             player.playWhenReady = true
             player.prepare()
         } catch (failure: SeanceError) {
-            error = message(failure.failure)
+            broken = null
+            force = false
+            error = failure
         }
     }
     LaunchedEffect(Unit) {
@@ -367,26 +403,31 @@ fun PlayerScreen(layer: Layer.Play) {
         }
         if (ended && error == null) CompositionLocalProvider(LocalMemory provides nextButton) {
             val next = current?.next
-            if (next != null) NextEpisode(next, { go(target.copy(season = next.season, episode = next.episode)) }) { state.pop() }
+            if (next != null) NextEpisode(next, app.settings.chain, { go(target.copy(season = next.season, episode = next.episode)) }) { state.pop() }
             else LaunchedEffect(Unit) { state.pop() }
         }
-        error?.let { text ->
+        error?.let { failure ->
             memory.waiting = true
-            Box(Modifier.fillMaxSize().background(Night)) { Message(Scenes.broken, "La séance est interrompue", text, "Réessayer") { attempt++ } }
+            Box(Modifier.fillMaxSize().background(Night)) { 
+                val full = failure.failure == Failure.STREAM_LIMIT
+                Message(Scenes.broken, if (full) "Toutes les places sont prises" else "La séance est interrompue", message(failure), if (full) "Lire quand même" else "Réessayer") {
+                    force = full
+                    relays = 0
+                    attempt++
+                }
+             }
         }
     }
 }
 
-private fun explain(error: PlaybackException): String {
-    val http = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
-    return when {
-        http == 401 || http == 403 || http == 429 || http == 458 -> "Le fournisseur refuse la lecture. Votre abonnement est peut-être déjà utilisé sur un autre appareil."
-        http == 404 -> "Cette vidéo n’est plus proposée par le fournisseur. Essayez une autre version depuis la fiche."
-        error.errorCode in 2000..2999 -> "Le fournisseur ne répond plus. La lecture reprendra au même endroit."
-        error.errorCode in 3000..4999 -> "Votre télé ne sait pas lire ce format. Essayez une autre version depuis la fiche."
-        else -> "Une erreur est survenue. Réessayez."
-    }
+/** Un refus net ne change pas d'avis dans la seconde : inutile d'insister, une autre source attend peut-être. */
+private object Refusals : DefaultLoadErrorHandlingPolicy() {
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+        if ((info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode in 400..499) C.TIME_UNSET else super.getRetryDelayMsFor(info)
 }
+
+private fun httpCode(error: PlaybackException): Int? =
+    generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
 
 @Composable
 private fun Controls(
@@ -445,9 +486,10 @@ private fun TrackPanel(tracks: Tracks, silent: Boolean, onChoose: (TrackSelectio
 
 /** Compte à rebours avant l'épisode suivant : OK le lance, Retour l'arrête. */
 @Composable
-private fun NextEpisode(next: tv.seance.core.Episode, onNext: () -> Unit, onStop: () -> Unit) {
+private fun NextEpisode(next: tv.seance.core.Episode, auto: Boolean, onNext: () -> Unit, onStop: () -> Unit) {
     var left by remember { mutableIntStateOf(COUNTDOWN) }
     LaunchedEffect(Unit) {
+        if (!auto) return@LaunchedEffect
         while (left > 0) {
             delay(1000)
             left--
@@ -460,7 +502,7 @@ private fun NextEpisode(next: tv.seance.core.Episode, onNext: () -> Unit, onStop
         Row(Modifier.align(Alignment.CenterStart).padding(start = Edge), Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
             Hall(180.dp, scene = Scenes.emptying)
             Column {
-                T("Dans $left s, ${next.code}", Type.strong, color = Lamp)
+                T(if (auto) "Dans $left s, ${next.code}" else "Ensuite, ${next.code}", Type.strong, color = Lamp)
                 T(next.title, Type.hero, lines = 2)
                 Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(12.dp)) {
                     Button("Lancer maintenant", onNext, icon = Icon.PLAY, primary = true, initial = true)

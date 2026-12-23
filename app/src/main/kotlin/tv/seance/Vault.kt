@@ -41,15 +41,22 @@ class Settings(context: Context) {
     private val file = context.filesDir.resolve("tmdb-key.bin")
     private val prefs = context.getSharedPreferences("reglages", Context.MODE_PRIVATE)
 
+    private val key = androidx.compose.runtime.mutableStateOf(runCatching { Vault.open(file.readBytes()) }.getOrNull())
     /** Null si la télé a été réinitialisée : la clé sera redemandée. */
     var tmdbKey: String?
-        get() = runCatching { Vault.open(file.readBytes()) }.getOrNull()
-        set(value) = if (value == null) file.delete().let {} else file.writeBytes(Vault.seal(value))
+        get() = key.value
+        set(value) {
+            if (value == null) file.delete() else file.writeBytes(Vault.seal(value))
+            key.value = value
+        }
 
     /** Lance les bandes-annonces toutes seules. */
     var trailers: Boolean by Flag("trailers", true)
     /** Version originale sous-titrée plutôt que version française. */
     var original: Boolean by Flag("original", false)
+
+    /** Lance l'épisode suivant tout seul. */
+    var chain: Boolean by Flag("chain", true)
 
     private inner class Flag(private val name: String, private val default: Boolean) : kotlin.properties.ReadWriteProperty<Settings, Boolean> {
         private val state = androidx.compose.runtime.mutableStateOf(prefs.getBoolean(name, default))

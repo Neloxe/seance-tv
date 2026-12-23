@@ -21,11 +21,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import tv.seance.core.Catalog
+import tv.seance.core.Foyer
 import tv.seance.core.Library
 import tv.seance.core.SourceClient
 import tv.seance.core.TmdbCatalog
@@ -44,6 +46,13 @@ class SeanceApp : Application(), SingletonImageLoader.Factory {
     }
     val state by lazy { AppState(this) }
     val updates by lazy { Updates(this) }
+    val foyer by lazy {
+        // L'émulateur joint l'ordinateur à cette adresse : seule exception au HTTPS, pour les essais.
+        Foyer(BuildConfig.HOME_URL, BuildConfig.HOME_KEY, http, HomeOnTv(this), scope, trial = BuildConfig.HOME_URL.startsWith("http://10.0.2.2:"))
+    }
+    val door by lazy { Door(this) }
+    /** L'app est à l'écran. */
+    var visible = false
 
     /** null tant qu'aucune clé TMDB n'est enregistrée. */
     var catalog: Catalog? = null
@@ -63,8 +72,15 @@ class SeanceApp : Application(), SingletonImageLoader.Factory {
     /** Vérifie la clé avant de l'enregistrer. */
     suspend fun useKey(key: String) {
         TmdbCatalog(httpFetch(http, key, cached = false, api = BuildConfig.TMDB_API)).check()
-        settings.tmdbKey = key
-        library.use(fetches(key))
+        withContext(Dispatchers.Main) {
+            settings.tmdbKey = key
+            library.use(fetches(key))
+        }
+    }
+
+    fun dropKey() {
+        settings.tmdbKey = null
+        library.use(fetches(null))
     }
 
     override fun newImageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
@@ -87,11 +103,17 @@ val Context.app: SeanceApp get() = applicationContext as SeanceApp
 /** Chaque jour, télé allumée ou en veille : relit les sources, identifie les nouveautés et cherche les nouveaux épisodes. */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val library = applicationContext.app.library
+        val app = applicationContext.app
+        val library = app.library
         // Une seconde connexion couperait le film en cours chez beaucoup de fournisseurs.
         if (library.playing.value) return Result.retry()
+        // Le foyer d'abord : il peut avoir de nouveaux identifiants, sans lesquels la relecture échouerait.
+        if (app.foyer.enabled) withContext(Dispatchers.Main) {
+            app.foyer.refresh()
+            if (!app.visible) app.foyer.pause()
+        }
         val sources = library.shelf.read { sources() }
-        val done = sources.map { runCatching { library.refresh(it.id) }.isSuccess }
+        val done = sources.map { runCatching { library.refresh(it.id, quiet = true) }.isSuccess }
         library.checkSeries()
         // Le système laisse dix minutes ; le reste reprendra à la prochaine ouverture.
         withTimeoutOrNull(8 * 60_000L) { library.status.first { it != null && it.activity == null } }

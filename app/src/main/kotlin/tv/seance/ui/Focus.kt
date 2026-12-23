@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +53,8 @@ class Memory {
     var lost by mutableIntStateOf(0)
         private set
     private var lostAt = 0L
+    /** On est au menu : la page peut changer sans reprendre la main. */
+    var away = false
 
     fun lose() {
         last = null
@@ -63,6 +66,7 @@ class Memory {
 
     /** L'arrivée sur le menu vaut choix, sauf quand le système s'y réfugie après une disparition. */
     fun leave() {
+        away = true
         if (System.currentTimeMillis() - lostAt > 600) waiting = false
     }
 
@@ -123,6 +127,8 @@ fun Tile(
     val requester = remember { FocusRequester() }
     val memory = LocalMemory.current
     var focused by remember { mutableStateOf(false) }
+    // Selon les cas, le système annonce la perte juste avant de retirer l'élément.
+    var left by remember { mutableLongStateOf(0) }
     if (initial) LaunchedEffect(memory.lost) {
         // Autant d'images qu'il faut : une télé occupée à charger peut tarder à placer la page.
         while (memory.waiting) {
@@ -130,7 +136,7 @@ fun Tile(
             if (memory.waiting && runCatching { requester.requestFocus() }.getOrDefault(false)) break
         }
     }
-    DisposableEffect(Unit) { onDispose { if (focused && memory.last === requester) memory.lose() else memory.forget(requester) } }
+    DisposableEffect(Unit) { onDispose { if ((focused || !memory.away && System.currentTimeMillis() - left < 150) && memory.last === requester) memory.lose() else memory.forget(requester) } }
     Box(
         modifier
             .drawWithContent {
@@ -153,9 +159,11 @@ fun Tile(
                 if (it.isFocused && !focused) {
                     memory.last = requester
                     memory.waiting = false
+                    memory.away = false
                     memory.moved = System.currentTimeMillis()
                     onFocus()
                 }
+                if (focused && !it.isFocused) left = System.currentTimeMillis()
                 focused = it.isFocused
             }
             .combinedClickable(remember { MutableInteractionSource() }, null, onLongClick = onLongClick, onClick = onClick)
@@ -192,7 +200,8 @@ fun Aside(open: Boolean, content: @Composable () -> Unit) {
     val before = LocalMemory.current
     var was by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
-        if (open) before.hold() else if (was) before.restore()
+        // L'action du volet a pu retirer la ligne d'où l'on venait.
+        if (open) before.hold() else if (was && !before.restore()) before.enter()
         was = open
     }
     if (open) CompositionLocalProvider(LocalMemory provides remember { Memory() }, content = content)

@@ -88,6 +88,12 @@ Reprise là où vous étiez, épisode suivant enchaîné, choix de la langue et 
   </tr>
 </table>
 
+Et si votre fournisseur tombe en panne au milieu d'un film ? Avec plusieurs sources, une autre prend le relais au même endroit, dans la même langue.
+
+### Un foyer, tous vos écrans
+
+Une personne ajoute les sources et la clé TMDB une seule fois. Les autres entrent leur adresse e-mail, elle accepte, et tout arrive sur leur télé ou leur Mac. Elle choisit combien d'appareils chacun peut relier. Le foyer est réservé aux proches et à des abonnements que vous avez le droit de partager. Sans compte, Séance marche tout aussi bien.
+
 ### Pensé pour la télécommande
 
 Tout se fait avec les flèches, OK et Retour. La recherche accepte aussi la voix.
@@ -106,6 +112,8 @@ Il vous faut :
 1. **Un téléviseur ou un boîtier Android TV ou Google TV**, sous Android 8 ou plus récent.
 2. **Un abonnement IPTV** qui propose des films ou des séries, au format Xtream (adresse, nom d'utilisateur, mot de passe) ou M3U (un lien).
 3. **Une clé TMDB**, gratuite. Elle sert à trouver les affiches et les résumés. Créez un compte sur [themoviedb.org](https://www.themoviedb.org/signup), puis demandez votre clé dans [Paramètres, API](https://www.themoviedb.org/settings/api) et copiez la « Clé d'API ».
+
+Invité dans le foyer d'un proche ? La télé et votre adresse e-mail suffisent : l'abonnement et la clé arrivent tout seuls.
 
 ## Installer Séance
 
@@ -144,9 +152,11 @@ Il vous faut :
 
 <img src="docs/images/connexion.jpg" alt="L'écran de connexion, avec son code à scanner" width="100%">
 
-1. Scannez le code affiché avec votre téléphone, relié au même Wi-Fi que la télé.
-2. Tapez votre abonnement et votre clé TMDB sur le téléphone.
-3. C'est tout : la salle se remplit. Vous pouvez choisir un film pendant que Séance reconnaît le reste.
+**Avec un foyer :** scannez le code avec votre téléphone, relié au même Wi-Fi que la télé, et entrez votre adresse e-mail. Une fois l'accès accepté, recopiez le code reçu par e-mail.
+
+**Avec vos propres sources :** scannez le code, choisissez « J'ai mon propre abonnement », puis tapez votre abonnement et votre clé TMDB sur le téléphone.
+
+C'est tout : la salle se remplit. Vous pouvez choisir un film pendant que Séance reconnaît le reste.
 
 ## Mises à jour
 
@@ -156,8 +166,10 @@ Séance cherche les nouvelles versions au démarrage et les télécharge toute s
 
 - Vos identifiants et votre clé TMDB sont **chiffrés sur la télé**. Ils ne servent qu'à joindre votre fournisseur et TMDB.
 - Vos lectures, votre liste et vos avis ne quittent pas la télé.
-- Pas de compte Séance, pas de publicité, pas de mesure d'audience.
-- L'app contacte votre fournisseur, TMDB (fiches et images), YouTube (bandes-annonces) et GitHub (mises à jour).
+- Le compte est facultatif. Si vous demandez à rejoindre un foyer, votre adresse e-mail est enregistrée chez Supabase, à Paris, même avant la réponse de l'administrateur. Une fois accepté, le nom de vos appareils, leur dernier passage, la clé TMDB et les sources communes le sont aussi ; la clé et les sources y sont chiffrées. L'administrateur ne voit pas ce que vous regardez. Les vidéos ne passent pas par là.
+- Pas de publicité, pas de mesure d'audience.
+- L'app contacte votre fournisseur, TMDB (fiches et images), YouTube (bandes-annonces), GitHub (mises à jour) et, avec un compte, le service du foyer.
+- **Réglages, Données sur cette télé** efface les images gardées, ou les films et les séries avec leurs identifiants.
 
 ## Questions fréquentes
 
@@ -175,7 +187,7 @@ Dans les paramètres de la télé, cherchez « Installer des applis inconnues »
 
 <br>
 
-La plupart des abonnements n'autorisent qu'un appareil à la fois. Fermez les autres lecteurs, attendez quelques secondes et réessayez.
+Beaucoup d'abonnements n'autorisent qu'un appareil à la fois ; Réglages, puis votre source, indique combien. Fermez les autres lecteurs, attendez quelques secondes et réessayez.
 
 </details>
 
@@ -216,7 +228,7 @@ Toutes les versions sont signées avec le même certificat, dont voici l'emprein
 
 Séance pour Android TV est écrite en Kotlin, avec Jetpack Compose et Media3.
 
-- `core/` : bibliothèque, identification des titres, pages et univers. Du Kotlin pur, testé sans télé.
+- `core/` : bibliothèque, foyer, identification des titres, pages et univers. Du Kotlin pur, testé sans télé.
 - `app/` : interface à la télécommande et lecteur.
 
 ### Construire
@@ -228,6 +240,8 @@ Il faut le JDK 17 ou plus récent et le SDK Android (Android Studio fournit les 
 ```
 
 L'app se trouve ensuite dans `app/build/outputs/apk/release/`. Construite chez vous, elle est signée avec votre propre clé : désinstallez d'abord la version officielle, et sachez qu'elle ne cherchera pas les mises à jour.
+
+Le foyer a besoin d'un service en ligne, que le dépôt ne contient pas : sans `seance.foyer.url` et `seance.foyer.cle` dans `local.properties`, l'app se construit sans lui.
 
 ### Ajouter ou corriger un univers
 

@@ -34,3 +34,6 @@ fun facts(title: Title, details: Details?): String = listOfNotNull(
     details?.genres?.take(2)?.joinToString(", ")?.ifEmpty { null },
     details?.certification?.let { if (it.toIntOrNull() != null) "$it ans" else if (it == "U") "Tous publics" else it }
 ).joinToString("  ·  ")
+fun formatDay(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(LONG).replace(Regex("^1 "), "1er ")
+fun formatMoment(ms: Long): String = java.text.SimpleDateFormat("d MMMM 'à' HH:mm", Locale.FRENCH).format(ms)
+fun formatSize(bytes: Long): String = if (bytes < 1 shl 20) "moins de 1 Mo" else "${formatCount((bytes shr 20).toInt())} Mo"

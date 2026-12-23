@@ -21,7 +21,7 @@ private val SCHEMA = """
   CREATE TABLE works (
     id INTEGER PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, year INTEGER NOT NULL, provider_id INTEGER,
     status TEXT NOT NULL DEFAULT 'PENDING', manual INTEGER NOT NULL DEFAULT 0, score REAL,
-    tmdb_id INTEGER, search TEXT NOT NULL, added INTEGER, present INTEGER NOT NULL DEFAULT 1, recent INTEGER NOT NULL DEFAULT 0,
+    tmdb_id INTEGER, search TEXT NOT NULL, added INTEGER, present INTEGER NOT NULL DEFAULT 1, recent INTEGER NOT NULL DEFAULT 0, clue TEXT,
     UNIQUE (type, name, year)
   );
   CREATE TABLE items (
@@ -57,13 +57,14 @@ private val SCHEMA = """
   ) WITHOUT ROWID;
   CREATE INDEX works_tmdb ON works (type, tmdb_id, status);
   CREATE INDEX works_state ON works (status, present, recent DESC, id);
+  CREATE INDEX works_clue ON works (clue, type) WHERE clue IS NOT NULL;
   CREATE INDEX items_work ON items (work_id);
   CREATE INDEX genres_title ON title_genres (type, tmdb_id);
   CREATE INDEX titles_popularity ON titles (popularity DESC, tmdb_id) WHERE owned = 1;
   CREATE INDEX titles_date ON titles (type, date DESC) WHERE owned = 1;
   CREATE VIEW owned AS SELECT * FROM titles WHERE owned = 1;
 """
-private const val VERSION = 1
+private const val VERSION = 2
 
 /** Le générique ne se regarde pas toujours. */
 private const val WATCHED = 0.93
@@ -124,8 +125,14 @@ class Store(path: String) {
         db.execSQL("PRAGMA synchronous = NORMAL")
         db.execSQL("PRAGMA foreign_keys = ON")
         db.execSQL("PRAGMA cache_size = -8000")
-        if (one("PRAGMA user_version") { it.long("user_version") } != VERSION.toLong()) transaction {
-            SCHEMA.split(";\n").map { it.trim().removeSuffix(";") }.filter { it.isNotEmpty() }.forEach(db::execSQL)
+        val version = one("PRAGMA user_version") { it.long("user_version") }!!
+        if (version < VERSION) transaction {
+            if (version == 0L) SCHEMA.split(";\n").map { it.trim().removeSuffix(";") }.filter { it.isNotEmpty() }.forEach(db::execSQL)
+            else {
+                // Les indices se calculent ensuite, peu à peu : une grande liste bloquerait le démarrage.
+                db.execSQL("ALTER TABLE works ADD COLUMN clue TEXT")
+                db.execSQL("CREATE INDEX works_clue ON works (clue, type) WHERE clue IS NOT NULL")
+            }
             db.execSQL("PRAGMA user_version = $VERSION")
         }
     }
@@ -182,7 +189,8 @@ class Store(path: String) {
         val source = if (id == null) {
             one("INSERT INTO sources (name, sealed, imported_at) VALUES (?, ?, ?) RETURNING id", name, sealed, now) { it.long("id") }!!
         } else {
-            run("UPDATE sources SET imported_at = ? WHERE id = ?", now, id)
+            // Le foyer peut avoir changé le mot de passe.
+            run("UPDATE sources SET imported_at = ?, sealed = ? WHERE id = ?", now, sealed, id)
             run("DELETE FROM items WHERE source_id = ?", id)
             id
         }
@@ -214,6 +222,26 @@ class Store(path: String) {
         settle()
     }
 
+    /** Les fiches encore utiles à une correction faite à la main restent, comme les avis et les reprises. */
+    fun eraseSources() {
+        transaction {
+            db.execSQL("DELETE FROM items")
+            db.execSQL("DELETE FROM sources")
+            settle()
+        }
+        // Sans cela, les identifiants effacés resteraient dans le fichier, qui garderait sa taille.
+        db.execSQL("VACUUM")
+        one("PRAGMA wal_checkpoint(TRUNCATE)") {}
+    }
+
+    fun sealedSources(): List<Pair<Long, ByteArray>> = all("SELECT id, sealed FROM sources ORDER BY id") { it.long("id") to it.blob("sealed") }
+
+    fun sourceTitles(): List<SourceTitles> = all(
+        """SELECT i.source_id AS id, COUNT(DISTINCT CASE WHEN w.type = 'movie' THEN w.tmdb_id END) AS movies,
+             COUNT(DISTINCT CASE WHEN w.type = 'tv' THEN w.tmdb_id END) AS series
+           FROM items i JOIN works w ON w.id = i.work_id WHERE w.status = 'MATCHED' GROUP BY i.source_id"""
+    ) { SourceTitles(it.long("id"), it.int("movies"), it.int("series")) }
+
     fun sealedSource(id: Long): Pair<String, ByteArray>? = one("SELECT name, sealed FROM sources WHERE id = ?", id) { it.text("name") to it.blob("sealed") }
 
     fun sources(): List<SourceInfo> = all(
@@ -237,6 +265,32 @@ class Store(path: String) {
     private fun pending(type: MediaType, limit: Int): List<Work> = all(
         "SELECT * FROM works WHERE status = 'PENDING' AND present = 1 AND type = ? ORDER BY recent DESC, id LIMIT ?", type, limit
     ) { r -> Work(r.long("id"), r.type(), r.text("name"), r.int("year").takeIf { it > 0 }, if (r.has("provider_id")) r.int("provider_id") else null) }
+
+    /** Titres reconnus avant que les indices existent. */
+    fun withoutClue(limit: Int): List<Work> = all("SELECT * FROM works WHERE clue IS NULL AND status = 'MATCHED' AND manual = 0 LIMIT ?", limit) { r ->
+        Work(r.long("id"), r.type(), r.text("name"), r.int("year").takeIf { it > 0 }, null)
+    }
+
+    fun saveClues(clues: List<Pair<Long, String>>) = transaction { for ((id, clue) in clues) run("UPDATE works SET clue = ? WHERE id = ?", clue, id) }
+
+    /**
+     * Reprend la fiche trouvée pour le même titre écrit autrement, souvent dans une autre source, sans la redemander à TMDB.
+     * Rend ce qui reste à chercher. Au moindre doute (homonymes, correction à la main, identifiant contraire), on cherche.
+     */
+    fun adoptTwins(works: List<Work>): List<Work> = transaction {
+        works.filter { work ->
+            val twins = all(
+                """SELECT t.tmdb_id AS id, MAX(t.score) AS score FROM works w JOIN works t ON t.type = w.type AND t.clue = w.clue
+                   WHERE w.id = ? AND w.clue <> '' AND t.id <> w.id AND t.status = 'MATCHED' AND t.manual = 0
+                     AND (w.provider_id IS NULL OR w.provider_id = t.tmdb_id) AND (t.provider_id IS NULL OR w.clue NOT LIKE '%|')
+                   GROUP BY t.tmdb_id LIMIT 2""", work.id
+            ) { it.int("id") to it.double("score") }
+            val (id, score) = twins.singleOrNull() ?: return@filter true
+            run("UPDATE works SET status = 'MATCHED', score = ?, tmdb_id = ? WHERE id = ? AND manual = 0", score, id, work.id)
+            run("UPDATE titles SET owned = $OWNED WHERE type = ? AND tmdb_id = ?", work.type, id)
+            false
+        }
+    }
 
     /** Fiches sans genre d'abord : elles manquent aux pages, les autres n'attendent que leur saga. */
     fun incomplete(limit: Int): List<Pair<MediaType, Int>> = all(
