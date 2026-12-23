@@ -1,5 +1,11 @@
 package tv.seance.ui
 
+import androidx.compose.ui.graphics.Color
+import tv.seance.core.Failure
+import tv.seance.core.noticeOf
+import tv.seance.core.Trouble
+import tv.seance.core.Notice
+import tv.seance.core.Checkup
 import androidx.compose.foundation.lazy.items
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -194,8 +200,6 @@ fun Group(heading: String, content: @Composable () -> Unit) = Column(Modifier.wi
     content()
 }
 
-/** Au-delà, une source n'est plus relue comme prévu. */
-private const val STALE = 4 * 24 * 3600_000L
 private enum class Ask { SOURCE, ERASE, AUDIO }
 
 @Composable
@@ -211,8 +215,7 @@ fun SettingsScreen() {
     val due = app.updates.step.let { it is Updates.Step.Ready || it is Updates.Step.Installing }
     /** Le foyer s'occupe de tout : ni source, ni clé à montrer. */
     val member = home.state == HomeState.ON && !home.admin
-    val late = s.sources.filter { System.currentTimeMillis() - it.importedAt > STALE }
-    val toSolve = home.requests.isNotEmpty() || home.state == HomeState.EXPIRED || home.state == HomeState.ACCEPTED || late.isNotEmpty() || s.error != null
+    val toSolve = home.requests.isNotEmpty() || home.state == HomeState.EXPIRED || home.state == HomeState.ACCEPTED || s.error != null
     var images by remember { mutableStateOf<Long?>(null) }
     var base by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(s.sources, s.activity) {
@@ -225,6 +228,13 @@ fun SettingsScreen() {
     // Un même film en deux versions ne compte qu'une fois, ici comme dans le total.
     var sizes by remember { mutableStateOf(emptyMap<Long, TitleCount>()) }
     LaunchedEffect(s.revision, s.sources.size) { sizes = app.library.shelf.read { s.sources.associate { it.id to size(listOf(it.id)) } } }
+    var checkups by remember { mutableStateOf(emptyMap<Long, Checkup>()) }
+    LaunchedEffect(s.sources.map { it.id to it.importedAt }) {
+        // Sans connexion, on n'accuse pas les fournisseurs.
+        if (!online(app)) return@LaunchedEffect
+        s.sources.forEach { source -> launch { runCatching { app.library.checkup(source.id) }.getOrNull()?.let { checkups = checkups + (source.id to it) } } }
+    }
+    fun notice(source: SourceInfo) = noticeOf(source.importedAt, checkups[source.id])
     val open = { state.push(Layer.Home()) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
@@ -235,7 +245,6 @@ fun SettingsScreen() {
                     if (home.requests.isNotEmpty()) Choice(plural(home.requests.size, "demande d’accès", "demandes d’accès"), open, home.requests.joinToString(", ") { it.email }, icon = Icon.PLUS, initial = !due)
                     if (home.state == HomeState.EXPIRED) Choice("Reconnecter la télé au foyer", open, "La connexion a expiré. Un code par e-mail suffit.", icon = Icon.RESTART, initial = !due)
                     if (home.state == HomeState.ACCEPTED) Choice("Entrer dans le foyer", open, "Votre adresse est acceptée", icon = Icon.CHECK, initial = !due)
-                    late.forEachIndexed { i, source -> Choice(if (member) "Vos films et séries ne sont plus à jour" else "${source.name} n’est plus à jour", { state.refresh(source.id) }, "Dernière lecture le ${formatMoment(source.importedAt)}. OK pour réessayer.", icon = Icon.RESTART, initial = !due && i == 0) }
                     s.error?.let { Choice("Réessayer", { app.library.resume() }, message(it), icon = Icon.RESTART, initial = !due) }
                 }
             }
@@ -250,10 +259,13 @@ fun SettingsScreen() {
                 val (given, own) = s.sources.partition { member && it.id in home.managed }
                 // Un membre reçoit des films et des séries ; les sources ne parlent qu'à qui les gère.
                 Group(if (given.isNotEmpty()) "Films et séries" else "Sources") {
-                    if (given.isNotEmpty()) Choice(formatSize(s.size), { given.forEach { state.refresh(it.id) } }, "Relus tous les jours. OK pour les actualiser.", icon = Icon.LAYERS)
+                    // Renouveler l'abonnement du foyer ne regarde pas un membre.
+                    val down = given.any { source -> notice(source).let { it != null && it.trouble != Trouble.SOON } }
+                    if (given.isNotEmpty()) Choice(formatSize(s.size), { given.forEach { state.refresh(it.id) } }, "Relus tous les jours. OK pour les actualiser.", icon = Icon.LAYERS, mark = if (down) Mark("Certains titres risquent de ne pas se lancer", false) else null)
                     own.forEachIndexed { i, source ->
                         val count = formatSize(sizes[source.id] ?: TitleCount(source.movies, source.series))
-                        Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count${if (source.id in home.managed) ", dans tout le foyer" else ""}\nMise à jour le ${formatMoment(source.importedAt)}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled)
+                        Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count${if (source.id in home.managed) ", dans tout le foyer" else ""}\nMise à jour le ${formatMoment(source.importedAt)}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled,
+                            mark = notice(source)?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
                     }
                     Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
                     val review = (s.counts[MatchStatus.REVIEW] ?: 0) + (s.counts[MatchStatus.NONE] ?: 0)
@@ -303,6 +315,17 @@ fun SettingsScreen() {
 
 private fun imageCache(app: tv.seance.SeanceApp) = coil3.SingletonImageLoader.get(app).diskCache
 
+private fun describe(notice: Notice, source: SourceInfo, account: Account?): String = when (notice.trouble) {
+    Trouble.SOON -> "Expire ${when (notice.days) { 0 -> "aujourd’hui"; 1 -> "demain"; else -> "dans ${notice.days} jours" }}"
+    Trouble.DOWN -> "Ne répond pas"
+    Trouble.EXPIRED -> "Expiré${account?.expires?.let { " depuis le ${formatDay(it)}" } ?: ""}"
+    Trouble.REFUSED -> "Identifiants refusés"
+    Trouble.LATE -> "Pas actualisée depuis le ${formatDay(source.importedAt)}"
+}
+
+private fun online(context: android.content.Context): Boolean =
+    runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null }.getOrDefault(true)
+
 @Composable
 private fun AudioPanel(close: () -> Unit) = SidePanel("Langue du son", close) {
     val settings = LocalApp.current.settings
@@ -322,7 +345,7 @@ private fun SourcePanel(source: SourceInfo, home: HomeStatus, close: () -> Unit)
     var account by remember { mutableStateOf<String?>("Vérification de l’abonnement…") }
     LaunchedEffect(source.id) {
         account = try {
-            app.library.account(source.id)?.let(::describe)
+            app.library.checkup(source.id).let { if (it.down) "Le fournisseur ne répond pas." else it.account?.let(::describe) }
         } catch (error: SeanceError) {
             message(error)
         }

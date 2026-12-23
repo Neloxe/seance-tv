@@ -227,6 +227,30 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
         }
     }
 
+    /** Pour les réglages : ici, un fournisseur muet se dit. Un deuxième essai évite d'alarmer pour un raté passager. */
+    suspend fun checkup(input: SourceInput, patience: Long): Checkup {
+        if (input !is SourceInput.Xtream) return Checkup(null)
+        repeat(2) {
+            val answer = withTimeoutOrNull(patience) {
+                try {
+                    runInterruptible(Dispatchers.IO) {
+                        http.newCall(Request.Builder().url(api(input)).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+                            when {
+                                response.code == 401 || response.code == 403 -> Checkup(Account(null, null, null, AccountState.REFUSED))
+                                !response.isSuccessful -> null
+                                else -> Checkup(runCatching { json.parseToJsonElement(Capped(response.body!!.byteStream(), MB).bufferedReader().readText()).obj }.getOrNull()?.child("user_info")?.let { readAccount(it) })
+                            }
+                        }
+                    }
+                } catch (_: IOException) {
+                    null
+                }
+            }
+            if (answer != null) return answer
+        }
+        return Checkup(null, down = true)
+    }
+
     private fun quick(url: HttpUrl): JsonObject? = http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
         runCatching { json.parseToJsonElement(Capped(response.body!!.byteStream(), MB).bufferedReader().readText()).obj }.getOrNull()
     }

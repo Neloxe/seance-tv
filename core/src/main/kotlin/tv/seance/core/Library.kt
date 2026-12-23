@@ -102,7 +102,7 @@ class Library(
     suspend fun replace(id: Long, input: SourceInput) = import(id, "", input)
     /** Une source illisible n'empêche pas de lire les autres. */
     suspend fun inputs(): List<Pair<Long, SourceInput>> = shelf.read { sealedSources() }.mapNotNull { (id, sealed) -> runCatching { id to unseal(sealed) }.getOrNull() }
-    suspend fun account(id: Long): Account? = sources.account(unseal(sealed(id)), 15_000)
+    suspend fun checkup(id: Long): Checkup = sources.checkup(unseal(sealed(id)), 8000)
     private suspend fun sealed(id: Long): ByteArray = shelf.read { sealedSource(id) }?.second ?: throw SeanceError(Failure.NOT_FOUND)
 
     private suspend fun import(id: Long?, name: String, input: SourceInput, quiet: Boolean = false) {

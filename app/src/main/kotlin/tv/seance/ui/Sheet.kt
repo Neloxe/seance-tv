@@ -251,9 +251,12 @@ fun SidePanel(heading: String, onClose: () -> Unit, content: @Composable () -> U
     }
 }
 
+/** Un point de couleur et quelques mots. Jaune, à prévoir ; rouge, ça ne marche plus. */
+class Mark(val text: String, val soon: Boolean)
+
 /** Ligne d'un volet. */
 @Composable
-fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: Boolean = false, icon: Icon? = null, initial: Boolean = false) =
+fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: Boolean = false, icon: Icon? = null, initial: Boolean = false, mark: Mark? = null) =
     Tile(onClick, Modifier.fillMaxWidth().padding(vertical = 4.dp), corner = 10.dp, ring = Color.Transparent, initial = initial) { focused ->
         val front = if (focused) Night else Ink
         Row(Modifier.fillMaxWidth().background(if (focused) Ink else Color.Transparent, RoundedCornerShape(10.dp)).padding(14.dp, 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -261,6 +264,12 @@ fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: B
             Column(Modifier.weight(1f)) {
                 T(label, Type.strong, color = front, lines = 2)
                 detail?.let { T(it, Type.small, color = if (focused) Line else Muted, lines = 2) }
+                mark?.let {
+                    Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(if (!it.soon) Color(if (focused) 0xFFC8332A else 0xFFFF6557) else Color(if (focused) 0xFFB88400 else 0xFFF7D154), CircleShape))
+                        T(it.text, Type.small, color = front, lines = 1)
+                    }
+                }
             }
             if (chosen) Glyph(Icon.CHECK, 18.dp, if (focused) Night else LocalSkin.current.accent)
         }

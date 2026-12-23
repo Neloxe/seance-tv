@@ -90,6 +90,17 @@ class PlaybackTest {
         assertEquals(listOf("fr", "fr", "de", "zh", null), listOf("fre", "fr-CA", "deu", "chi", "und").map(::codeOf))
     }
 
+    @Test fun `signale une source qui expire bientôt ou ne répond plus`() {
+        val zone = ZoneId.of("Europe/Paris")
+        val now = LocalDate.of(2026, 12, 23).atTime(15, 0).atZone(zone).toInstant().toEpochMilli()
+        val day = 86_400_000L
+        fun see(checkup: Checkup?, age: Long = day) = noticeOf(now - age, checkup, now, zone)
+        fun until(at: Long?, state: AccountState = AccountState.ACTIVE) = Checkup(Account(1, 0, at, state))
+        assertEquals(listOf(null, null, null), listOf(see(until(now + 15 * day)), see(until(null)), see(null)))
+        assertEquals(listOf(14, 1, 0), listOf(now + 14 * day, now + 10 * 3_600_000, now + 60_000).map { see(until(it))!!.days })
+        assertEquals(listOf(Trouble.EXPIRED, Trouble.REFUSED, Trouble.DOWN, Trouble.LATE), listOf(see(until(now - day, AccountState.EXPIRED)), see(until(null, AccountState.REFUSED)), see(Checkup(null, true)), see(null, 5 * day)).map { it!!.trouble })
+    }
+
     private fun account(text: String) = readAccount(json.parseToJsonElement(text) as JsonObject, now = 1_800_000_000_000)
 
     @Test fun `lit l'état de l'abonnement`() {
