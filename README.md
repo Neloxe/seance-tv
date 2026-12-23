@@ -160,7 +160,7 @@ C'est tout : la salle se remplit. Vous pouvez choisir un film pendant que Séanc
 
 ## Mises à jour
 
-Séance cherche les nouvelles versions au démarrage et les télécharge toute seule, jamais pendant un film. Quand l'une est prête, une pastille apparaît sur **Réglages** : appuyez sur OK pour l'installer. La première fois, Android vous demande d'autoriser Séance à installer des apps. Vos réglages et vos reprises sont conservés.
+Séance cherche les nouvelles versions au démarrage et les télécharge toute seule, jamais pendant un film. Quand l'une est prête, elle s'installe avant d'aller plus loin : tout le foyer reste sur la même version. Si l'installation échoue, vous pouvez continuer sans elle jusqu'à la prochaine ouverture. La première fois, Android vous demande d'autoriser Séance à installer des apps. Vos réglages et vos reprises sont conservés.
 
 ## Vos données restent chez vous
 

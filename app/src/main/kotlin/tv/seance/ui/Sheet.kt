@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +45,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import tv.seance.AppState
 import tv.seance.Layer
 import tv.seance.core.Episode
 import tv.seance.core.EpisodeList
+import tv.seance.core.HomeState
 import tv.seance.core.MediaType
 import tv.seance.core.Opinion
 import tv.seance.core.PlayTarget
@@ -58,6 +61,7 @@ import tv.seance.core.Title
 import tv.seance.core.TitleSheet
 import tv.seance.core.Version
 import tv.seance.core.composeDetails
+import tv.seance.core.languageLabel
 import tv.seance.core.sized
 import tv.seance.message
 
@@ -86,6 +90,8 @@ fun SheetScreen(title: Title) {
         versions = shelf.read { versions(title.type, title.id) }
         if (title.type == MediaType.MOVIE) progress = shelf.read { progressOf(title.type, title.id) }.firstOrNull()?.progress
         ready = true
+        // Les versions connues d'abord ; celles rangées sous un autre nom du titre suivent.
+        launch { runCatching { app.library.versions(title.type, title.id) }.getOrNull()?.let { versions = it } }
         if (sheet == null) sheet = runCatching { composeDetails(title.type, title.id, app.catalog!!, shelf) }.getOrNull()
         if (title.type == MediaType.TV) try {
             episodes = app.library.episodes(title.id, version, app.settings.original)
@@ -262,10 +268,16 @@ fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: B
 
 @Composable
 private fun VersionPanel(title: Title, versions: List<Version>, current: String?, onClose: () -> Unit, onChoose: (String) -> Unit) {
-    val state = LocalApp.current.state
+    val app = LocalApp.current
+    val state = app.state
+    // Le nom d'une source ne parle qu'à la personne qui les gère, et seulement s'il y en a plusieurs.
+    val home = app.foyer.status.collectAsState().value
+    val named = (home?.state != HomeState.ON || home.admin) && versions.distinctBy { it.source }.size > 1
     SidePanel(if (title.type == MediaType.TV) "Quelle version suivre ?" else "Quelle version lancer ?", onClose) {
         LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
-            itemsIndexed(versions, { _, v -> v.key }) { i, v -> Choice(v.name, { onChoose(v.key) }, v.source, v.key == current, Icon.PLAY, i == 0) }
+            itemsIndexed(versions, { _, v -> v.key }) { i, v ->
+                Choice(languageLabel(v.language) ?: v.name, { onChoose(v.key) }, listOfNotNull(if (v.language != null) v.name else null, v.category, if (named) v.source else null).joinToString(" · ").ifEmpty { null }, v.key == current, Icon.PLAY, i == 0)
+            }
             itemsIndexed(versions.distinctBy { it.workId }, { _, v -> "corriger-${v.workId}" }) { i, v ->
                 if (i == 0) T("Ce n’est pas le bon titre ?", Type.heading, Modifier.padding(top = 20.dp, bottom = 6.dp))
                 Choice("Corriger la fiche", { onClose(); state.push(Layer.Match(v.workId, title.type, v.name)) }, v.name)

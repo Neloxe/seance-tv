@@ -128,20 +128,19 @@ class AppState(private val app: SeanceApp) {
         runCatching { cached.writeText(json.encodeToString(Page.serializer(), page)) }
     }
 
-    private var composed = 0
+    /** Dernier état des titres dont les pages tiennent compte. */
+    private var composed = -1
     private var day = today()
 
-    /** À chaque nouvel état de la bibliothèque : les pages se recomposent par paliers pendant l'identification. */
+    /** Les pages se recomposent quand vos titres ont changé, ou que le jour a changé. */
     suspend fun follow(status: LibraryStatus) {
-        if (app.catalog == null) return
-        if (composed == 0 && home.value == null && status.matched > 0) {
+        if (app.catalog == null || status.size.total == 0) return
+        if (composed < 0 && home.value == null) {
             // L'accueil de la dernière fois s'affiche tout de suite ; le nouveau prend sa place une fois prêt.
             home.value = withContext(Dispatchers.IO) { runCatching { Feed(json.decodeFromString(Page.serializer(), cached.readText())) }.getOrNull() }
         }
-        val settled = status.activity == null && status.matched != composed
-        val grown = status.matched >= maxOf(12, composed * 2)
-        if (settled || grown || day != today()) {
-            composed = status.matched
+        if (status.revision != composed || day != today()) {
+            composed = status.revision
             day = today()
             reloadAll()
         }
@@ -241,7 +240,7 @@ class AppState(private val app: SeanceApp) {
         layers.clear()
         section = Section.HOME
         cached.delete()
-        composed = 0
+        composed = -1
         listOf(home, movies, series, universes).forEach { it.clear() }
         if (leave) app.foyer.signOut() else app.foyer.refresh(true)
     }

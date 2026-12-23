@@ -18,25 +18,20 @@ data class Choice(val version: String, val rank: Int = 0) {
 
 fun sourceOf(version: String): Long = version.substringBefore('/').toLong()
 
-private val SPEAKS_FRENCH = Regex("(?i)\\b(?:MULTI|VFF?|VFQ|TRUEFRENCH|FRENCH|FR)\\b")
-private val COUNTRY = Regex("^\\W*(EN|ENG|UK|US|DE|ES|IT|PT|BR|NL|AR|TR|PL|RU)\\s*[|\\]):]")
 private val FINE = Regex("(?i)\\b(?:4K|UHD|2160p)\\b")
 private val COARSE = Regex("(?i)\\b(?:720p|SD|480p|576p)\\b")
 
-/** Langue annoncée dans le nom ; null si elle n'est pas dite. */
-private fun languageOf(name: String): String? = when {
-    name.contains("VOST", ignoreCase = true) -> "vost"
-    SPEAKS_FRENCH.containsMatchIn(name) -> "fr"
-    else -> COUNTRY.find(name)?.groupValues?.get(1)?.lowercase()
-}
+/** Une version en plusieurs langues contient le français. */
+private fun spokenIn(v: Version): String? = if (v.language == "multi") "fr" else v.language
 private fun qualityOf(name: String): Int = if (FINE.containsMatchIn(name)) 3 else if (COARSE.containsMatchIn(name)) 1 else 2
 
 /** La version choisie, puis celles qui peuvent la remplacer : jamais dans une autre langue annoncée. */
 fun candidatesFor(versions: List<Version>, chosen: String): List<Choice> {
     val main = versions.firstOrNull { it.key == chosen } ?: return listOf(Choice(chosen))
-    val language = languageOf(main.name)
-    val others = versions.mapNotNull { (key, _, name) ->
-        val spoken = languageOf(name)
+    val language = spokenIn(main)
+    val others = versions.mapNotNull { version ->
+        val (key, _, name) = version
+        val spoken = spokenIn(version)
         if (key == chosen || language != null && spoken != null && language != spoken) null
         else Choice(key, (if (spoken == language) 0 else 10) + abs(qualityOf(name) - qualityOf(main.name)))
     }

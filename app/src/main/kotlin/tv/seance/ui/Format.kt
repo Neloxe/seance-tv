@@ -37,3 +37,7 @@ fun facts(title: Title, details: Details?): String = listOfNotNull(
 fun formatDay(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(LONG).replace(Regex("^1 "), "1er ")
 fun formatMoment(ms: Long): String = java.text.SimpleDateFormat("d MMMM 'à' HH:mm", Locale.FRENCH).format(ms)
 fun formatSize(bytes: Long): String = if (bytes < 1 shl 20) "moins de 1 Mo" else "${formatCount((bytes shr 20).toInt())} Mo"
+
+/** « 802 films et 269 séries ». */
+fun formatSize(size: tv.seance.core.TitleCount): String =
+    listOfNotNull(if (size.movies > 0) plural(size.movies, "film") else null, if (size.series > 0) plural(size.series, "série") else null).joinToString(" et ").ifEmpty { "Aucun film ni série" }

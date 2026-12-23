@@ -40,7 +40,7 @@ fun httpFetch(client: OkHttpClient, key: String, cached: Boolean = true, api: St
             if (cached && response.isSuccessful) response.newBuilder().removeHeader("Pragma").header("Cache-Control", "max-age=21600").build() else response
         }.build()
     val slots = Semaphore(8)
-    return { path, params ->
+    suspend fun load(path: String, params: Params, attempt: Int): JsonObject {
         val url = (api + path).toHttpUrl().newBuilder().apply {
             for ((name, value) in params) addQueryParameter(name, value.toString())
             if (!token) addQueryParameter("api_key", key)
@@ -49,7 +49,7 @@ fun httpFetch(client: OkHttpClient, key: String, cached: Boolean = true, api: St
             if (token) header("Authorization", "Bearer $key")
             if (!cached) cacheControl(CacheControl.Builder().noStore().build())
         }.build()
-        slots.withPermit {
+        return try { slots.withPermit {
             withContext(Dispatchers.IO) {
                 try {
                     http.newCall(request).execute().use { response ->
@@ -65,9 +65,18 @@ fun httpFetch(client: OkHttpClient, key: String, cached: Boolean = true, api: St
                     throw SeanceError(Failure.NETWORK)
                 }
             }
+        } } catch (error: SeanceError) {
+            // Une page en demande beaucoup d'un coup : TMDB fait parfois patienter un instant.
+            if (error.failure != Failure.RATE_LIMIT || !cached || attempt == 3) throw error
+            delay(1000L * (attempt + 1))
+            load(path, params, attempt + 1)
         }
     }
+    return { path, params -> load(path, params, 0) }
 }
+
+/** Demandes envoyées d'un coup : après un moment de calme, c'est une page que l'on attend. */
+private const val BURST = 30
 
 /** Espace les requêtes (environ 30 par seconde) et patiente quand TMDB demande de ralentir. */
 fun throttled(fetch: FetchJson, intervalMs: Long = 33): FetchJson {
@@ -77,7 +86,7 @@ fun throttled(fetch: FetchJson, intervalMs: Long = 33): FetchJson {
         var result: JsonObject? = null
         while (result == null) {
             val now = System.currentTimeMillis()
-            val at = next.updateAndGet { maxOf(now, it) + intervalMs } - intervalMs
+            val at = next.updateAndGet { maxOf(now - BURST * intervalMs, it) + intervalMs } - intervalMs
             delay(maxOf(0, at - now))
             try {
                 result = fetch(path, params)
@@ -125,9 +134,9 @@ fun toRecord(raw: JsonObject, type: MediaType): TitleRecord = TitleRecord(
     complete = type == MediaType.TV || raw.containsKey("genres")
 )
 
-fun toList(raw: List<JsonObject>, fallback: MediaType): List<Title> = raw
+fun toList(raw: List<JsonObject>, fallback: MediaType): List<TitleRecord> = raw
     .filter { it.text("media_type") != "person" && (it.text("poster_path") != null || it.text("backdrop_path") != null) }
-    .map { toTitle(it, fallback) }.distinctBy { it.key }
+    .map { toRecord(it, when (it.text("media_type")) { "tv" -> MediaType.TV; "movie" -> MediaType.MOVIE; else -> fallback }) }.distinctBy { it.title.key }
 
 private val HARD_SUBTITLES = Regex("(?i)vost")
 private fun pickTrailer(videos: List<JsonObject>): String? = videos
@@ -179,11 +188,11 @@ data class Lead(val id: Int, val name: String)
 interface Catalog {
     suspend fun check()
     suspend fun details(type: MediaType, id: Int): Details
-    suspend fun trending(): List<Title>
-    suspend fun nowPlaying(): List<Title>
+    suspend fun trending(): List<TitleRecord>
+    suspend fun nowPlaying(): List<TitleRecord>
     /** Les plus populaires d'abord, selon les filtres de recherche de TMDB. */
-    suspend fun discover(filters: Params, pages: Int): List<Title>
-    suspend fun collection(id: Int): List<Title>
+    suspend fun discover(filters: Params, pages: Int): List<TitleRecord>
+    suspend fun collection(id: Int): List<TitleRecord>
     suspend fun runtime(id: Int): Int?
     suspend fun season(id: Int, season: Int): Map<Int, EpisodeRecord>
     /** Identifiant du mot-clé qui porte exactement ce nom, en anglais. */
@@ -191,14 +200,14 @@ interface Catalog {
     /** Réalisation, ou têtes d'affiche présentes à l'écran. */
     suspend fun leads(type: MediaType, id: Int, role: Role): List<Lead>
     /** Films connus d'une personne, les plus populaires d'abord, sans ses rôles de voix ; puis sa notoriété. */
-    suspend fun filmography(personId: Int, role: Role): Pair<List<Title>, Int>
+    suspend fun filmography(personId: Int, role: Role): Pair<List<TitleRecord>, Int>
 }
 
 private val VOICE = Regex("(?i)\\((voice|voix)")
 private fun isVoice(credit: JsonObject): Boolean = VOICE.containsMatchIn(credit.text("character") ?: "")
 
 class TmdbCatalog(private val fetch: FetchJson) : Catalog {
-    private suspend fun pages(path: String, count: Int, params: Params = emptyMap()): List<Title> = coroutineScope {
+    private suspend fun pages(path: String, count: Int, params: Params = emptyMap()): List<TitleRecord> = coroutineScope {
         val load: suspend (Int) -> JsonObject = { page -> fetch(path, mapOf("language" to LANGUAGE, "page" to page) + params) }
         val first = load(1)
         val rest = (2..minOf(count, first.int("total_pages") ?: 1)).map { async { load(it) } }.awaitAll()
@@ -218,11 +227,11 @@ class TmdbCatalog(private val fetch: FetchJson) : Catalog {
         fetch("/configuration", emptyMap())
     }
     override suspend fun details(type: MediaType, id: Int): Details = full(type, id).let { withContext(Dispatchers.Default) { toDetails(it, type) } }
-    override suspend fun trending(): List<Title> = pages("/trending/all/week", 10)
-    override suspend fun nowPlaying(): List<Title> = pages("/movie/now_playing", 5, mapOf("region" to REGION))
-    override suspend fun discover(filters: Params, pages: Int): List<Title> =
+    override suspend fun trending(): List<TitleRecord> = pages("/trending/all/week", 10)
+    override suspend fun nowPlaying(): List<TitleRecord> = pages("/movie/now_playing", 5, mapOf("region" to REGION))
+    override suspend fun discover(filters: Params, pages: Int): List<TitleRecord> =
         pages("/discover/movie", pages, mapOf("sort_by" to "popularity.desc", "include_adult" to false) + filters)
-    override suspend fun collection(id: Int): List<Title> = toList(fetch("/collection/$id", mapOf("language" to LANGUAGE)).objects("parts"), MediaType.MOVIE)
+    override suspend fun collection(id: Int): List<TitleRecord> = toList(fetch("/collection/$id", mapOf("language" to LANGUAGE)).objects("parts"), MediaType.MOVIE)
     override suspend fun runtime(id: Int): Int? = fetch("/movie/$id", mapOf("language" to LANGUAGE)).int("runtime")?.takeIf { it > 0 }
     override suspend fun season(id: Int, season: Int): Map<Int, EpisodeRecord> =
         fetch("/tv/$id/season/$season", mapOf("language" to LANGUAGE)).objects("episodes").associate {
@@ -242,7 +251,7 @@ class TmdbCatalog(private val fetch: FetchJson) : Catalog {
         return people.map { Lead(it.int("id")!!, it.text("name") ?: "") }
     }
 
-    override suspend fun filmography(personId: Int, role: Role): Pair<List<Title>, Int> {
+    override suspend fun filmography(personId: Int, role: Role): Pair<List<TitleRecord>, Int> {
         val raw = fetch("/person/$personId/movie_credits", mapOf("language" to LANGUAGE))
         val credits = when (role) {
             Role.DIRECTOR -> raw.objects("crew").filter { it.text("job") == "Director" }

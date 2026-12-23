@@ -44,6 +44,12 @@ class Updates(private val app: SeanceApp) {
     val enabled = BuildConfig.UPDATES.isNotEmpty()
     var step by mutableStateOf<Step>(Step.UpToDate)
         private set
+    /** Pourquoi l'installation n'a pas abouti. */
+    var trouble by mutableStateOf<String?>(null)
+        private set
+    /** Version que cette télé n'a pas su installer : on la laisse de côté jusqu'à la prochaine ouverture, pour ne bloquer personne. */
+    private var skipped by mutableStateOf(0)
+    private var started = 0
     private var job: Job? = null
     private var checkedAt = 0L
     private val http by lazy { app.http.newBuilder().cache(null).build() }
@@ -51,6 +57,23 @@ class Updates(private val app: SeanceApp) {
     var session = -1
         private set
     private val file = app.cacheDir.resolve("mise-a-jour.apk")
+
+    /** Version à installer avant d'aller plus loin. */
+    val due: Release? get() = when (val now = step) {
+        is Step.Ready -> now.release
+        is Step.Installing -> now.release
+        else -> null
+    }?.takeIf { it.code != skipped }
+
+    /** Une seule fois par version : si Android ou la personne refuse, un bouton attend. */
+    fun installOnce() {
+        val release = due ?: return
+        if (started == release.code) return
+        started = release.code
+        install()
+    }
+
+    fun skip() { skipped = due?.code ?: return }
 
     fun check(asked: Boolean = false) {
         if (!enabled || job?.isActive == true || step is Step.Installing) return
@@ -138,10 +161,11 @@ class Updates(private val app: SeanceApp) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** Android ferme l'app le temps de la remplacer ; [InstallActivity] reçoit la suite et la rouvre. */
+    /** Android ferme l'app pour la remplacer ; [InstallActivity] reçoit la suite et la rouvre quand le système le permet. */
     fun install() {
         val ready = step as? Step.Ready ?: return
         step = Step.Installing(ready.release)
+        trouble = null
         app.scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -175,7 +199,7 @@ class Updates(private val app: SeanceApp) {
 
     fun failed(text: String?) {
         (step as? Step.Installing)?.let { step = Step.Ready(it.release) }
-        text?.let(app.state::say)
+        trouble = text
     }
 
     private companion object { const val EVERY = 6 * 3600_000L }
@@ -191,7 +215,7 @@ class InstallActivity : Activity() {
         if (status == PackageInstaller.STATUS_SUCCESS || !stale) when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION") val ask = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                // Si l'on refuse, la ligne des réglages permet de recommencer.
+                // Si l'on refuse, l'écran de mise à jour garde son bouton.
                 app.updates.failed(null)
                 runCatching { startActivity(ask) }.onFailure { app.updates.failed("Cette télé n’autorise pas l’installation") }
             }

@@ -67,7 +67,7 @@ import tv.seance.core.HomeState
 import tv.seance.core.HomeStatus
 import tv.seance.core.LibraryStatus
 import tv.seance.core.SeanceError
-import tv.seance.core.SourceTitles
+import tv.seance.core.TitleCount
 import tv.seance.message
 
 /** Écran ouvert : la demande, les appareils et les accès se tiennent à jour. */
@@ -318,17 +318,16 @@ fun HouseholdScreen() {
             delay(WATCH)
         }
     }
-    var titles by remember { mutableStateOf<List<SourceTitles>>(emptyList()) }
-    LaunchedEffect(status.syncedAt, status.managed) { titles = app.library.shelf.read { sourceTitles() } }
+    var size by remember { mutableStateOf<TitleCount?>(null) }
+    LaunchedEffect(status.managed, library?.revision, library?.activity) { size = app.library.shelf.read { size(status.managed) } }
     var panel by remember { mutableStateOf<Pane?>(null) }
-    val (given, own) = library?.sources.orEmpty().partition { it.id in status.managed }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
             item {
                 Column(Modifier.widthIn(max = 640.dp).padding(start = 14.dp, bottom = 22.dp)) {
                     T("Mon foyer", Type.hero)
                     T(
-                        if (status.admin) "Vous ajoutez les sources une seule fois, et chaque appareil relié les reçoit tout seul." else "Son administrateur ajoute les sources, et cette télé les reçoit toute seule.",
+                        "Les mêmes films et séries sur tous les appareils reliés, sans rien régler.",
                         modifier = Modifier.padding(top = 8.dp), color = Muted
                     )
                     T("Télé reliée avec ${status.email}${if (status.admin) ", l’adresse de l’administrateur" else ""}.", Type.small, Modifier.padding(top = 6.dp), Muted)
@@ -339,16 +338,13 @@ fun HouseholdScreen() {
                 Group("Demandes d’accès") { status.requests.forEachIndexed { i, r -> key(r.email) { Choice(r.email, { panel = Pane.Request(r) }, "Demandé le ${formatMoment(r.at)}. OK pour répondre.", icon = Icon.PLUS, initial = i == 0) } } }
             }
             item("apport") {
-                Group(if (status.admin) "Ce que le foyer fournit" else "Ce que le foyer vous fournit") {
-                    Choice("Actualiser", { app.scope.launch { app.foyer.refresh(true) } }, status.syncedAt?.let { "À jour, vérifié le ${formatMoment(it)}" } ?: "Vérification…", icon = Icon.RESTART, initial = status.requests.isEmpty())
-                    given.forEach { source ->
-                        val t = titles.firstOrNull { it.id == source.id }
-                        Fact(source.name, if (t == null) "Films et séries" else "${plural(t.movies, "film")} et ${plural(t.series, "série")}, liste relue le ${formatMoment(source.importedAt)}")
-                    }
-                    status.failed.forEach { (name, failure) -> Fact(name, "Pas encore reçue ici. ${message(failure)}") }
-                    if (status.sharedSources == 0) Fact("Aucune source pour l’instant", "C’est elle qui apporte les films et les séries.")
-                    Fact(if (status.sharedKey == true) "La clé TMDB" else "Pas encore de clé TMDB", "Elle sert à afficher les affiches, les résumés et les bandes-annonces.")
-                    T("Les vidéos ne passent pas par le foyer : elles viennent directement du fournisseur.", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
+                Group("Films et séries") {
+                    val waiting = status.sharedSources == 0 || status.sharedKey == false
+                    Choice(if (waiting) "Pas encore de films ni de séries" else size?.let { formatSize(it) } ?: "Films et séries", { app.scope.launch { app.foyer.refresh(true) } },
+                        if (waiting) (if (status.admin) "Ajoutez-les depuis les réglages" else "Ils arriveront ici tout seuls") else status.syncedAt?.let { "À jour, vérifié le ${formatMoment(it)}. OK pour actualiser." } ?: "Vérification…",
+                        icon = Icon.LAYERS, initial = status.requests.isEmpty())
+                    if (status.admin) status.failed.forEach { (name, failure) -> Fact(name, "Pas encore reçue ici. ${message(failure)}") }
+                    else if (status.failed.isNotEmpty()) Fact("Une partie n’est pas encore arrivée", message(status.failed.first().second))
                 }
             }
             if (status.admin) item("personnes") {
@@ -364,9 +360,7 @@ fun HouseholdScreen() {
                 }
             }
             item {
-                Group("Ce qui n’est pas partagé") {
-                    Fact("Ce que vous regardez", "Vos reprises, Ma liste, vos avis et vos univers restent sur cette télé.")
-                    if (own.isNotEmpty()) Fact(own.joinToString(", ") { it.name }, "Seulement sur cette télé, sans passer par le foyer.")
+                Column(Modifier.widthIn(max = 620.dp)) {
                     T(if (status.admin) "Vous voyez l’adresse de chaque personne, le nom de ses appareils et leur dernier passage. Rien d’autre." else "L’administrateur voit votre adresse, le nom de vos appareils et leur dernier passage. Rien d’autre.", Type.small, Modifier.padding(start = 14.dp, top = 6.dp, bottom = 10.dp), Muted)
                     Choice("Quitter le foyer", { panel = Pane.Leave }, icon = Icon.CLOSE)
                 }
@@ -399,7 +393,7 @@ private fun HomePanel(panel: Pane, status: HomeStatus, close: () -> Unit) {
     when (panel) {
         is Pane.Request -> SidePanel("Accepter ${panel.request.email} ?", close) {
             var limit by remember { mutableIntStateOf(2) }
-            T("Seulement si vous reconnaissez cette adresse : elle recevra la clé TMDB et les sources du foyer.", modifier = Modifier.padding(bottom = 16.dp), color = Muted)
+            T("Seulement si vous reconnaissez cette adresse : elle recevra les films et les séries du foyer.", modifier = Modifier.padding(bottom = 16.dp), color = Muted)
             Stepper(limit) { limit = it }
             Choice("Accepter", { act("${panel.request.email} a maintenant accès") { app.foyer.invite(panel.request.email, limit) } }, icon = Icon.CHECK, initial = true)
             Choice("Refuser", { act("Demande refusée") { app.foyer.refuse(panel.request.email) } }, icon = Icon.CLOSE)
@@ -411,7 +405,7 @@ private fun HomePanel(panel: Pane, status: HomeStatus, close: () -> Unit) {
         }
         Pane.Leave -> SidePanel("Quitter le foyer ?", close) {
             T(
-                if (status.admin) "La clé et les sources restent sur cette télé et dans le foyer, et les autres appareils restent reliés." else "La clé TMDB et les sources du foyer quitteront cette télé. Vos reprises et vos avis sont gardés.",
+                if (status.admin) "Les films et les séries restent sur cette télé, et les autres appareils restent reliés." else "Les films et les séries du foyer quitteront cette télé. Vos reprises et vos avis sont gardés.",
                 modifier = Modifier.padding(bottom = 14.dp), color = Muted
             )
             Choice("Rester", close, icon = Icon.CHECK, initial = true)
@@ -455,7 +449,7 @@ private fun MemberPanel(member: HomeMember, close: () -> Unit, act: (String, sus
     CompositionLocalProvider(LocalMemory provides remember(sure) { Memory() }) {
         SidePanel(if (sure) "Retirer l’accès ?" else member.email, close) {
             if (sure) {
-                T("La clé et les sources du foyer quitteront ses appareils à leur prochaine connexion. Pour une coupure certaine, changez aussi le mot de passe des sources.", modifier = Modifier.padding(bottom = 14.dp), color = Muted)
+                T("Les films et les séries du foyer quitteront ses appareils à leur prochaine connexion. Pour une coupure certaine, changez aussi le mot de passe des sources.", modifier = Modifier.padding(bottom = 14.dp), color = Muted)
                 key(sure) { Choice("Garder", close, icon = Icon.CHECK, initial = true) }
                 Choice("Retirer l’accès", { act("${member.email} n’a plus accès") { app.foyer.exclude(member.email) } }, icon = Icon.CLOSE)
                 return@SidePanel

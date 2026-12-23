@@ -44,39 +44,61 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import tv.seance.Layer
 import tv.seance.core.Browse
+import tv.seance.core.SeanceError
 import tv.seance.core.Sort
 import tv.seance.core.Title
 import tv.seance.core.UniverseCard
 import tv.seance.core.normalize
+import tv.seance.message
 
 private const val PAGE = 60
 
-/** Titres chargés par morceaux à mesure qu'on descend. */
-@Composable
-private fun rememberTitles(query: Browse): Triple<List<Title>, Int?, (Int) -> Unit> {
-    val shelf = LocalApp.current.library.shelf
-    val titles = remember(query) { mutableStateListOf<Title>() }
-    var total by remember(query) { mutableStateOf<Int?>(null) }
-    var wanted by remember(query) { mutableStateOf(PAGE) }
-    LaunchedEffect(query, wanted) {
-        while (titles.size < wanted && (total == null || titles.size < total!!)) {
-            val found = shelf.read { browse(query.copy(offset = titles.size, limit = PAGE)) }
-            total = found.total
-            if (found.items.isEmpty()) break
-            titles += found.items
-        }
+/** Titres chargés par morceaux à mesure qu'on descend. On ne connaît pas la fin d'avance : il en vient tant qu'on descend. */
+private class Titles(val query: Browse) {
+    val items = mutableStateListOf<Title>()
+    /** Connu pour une recherche seulement. */
+    var total by mutableStateOf<Int?>(null)
+    var wanted by mutableStateOf(PAGE)
+    var done by mutableStateOf(false)
+    var error by mutableStateOf<SeanceError?>(null)
+    var attempt by mutableStateOf(0)
+    fun reach(shown: Int) { if (shown + PAGE / 2 > wanted) wanted += PAGE }
+    fun retry() {
+        error = null
+        attempt++
     }
-    return Triple(titles, total) { shown -> if (shown + PAGE / 2 > wanted) wanted += PAGE }
 }
 
-private val SORTS = listOf(Sort.POPULARITY to "Populaires", Sort.DATE to "Récents", Sort.RATING to "Mieux notés", Sort.TITLE to "De A à Z")
+@Composable
+private fun rememberTitles(query: Browse): Titles {
+    val shelf = LocalApp.current.library.shelf
+    val titles = remember(query) { Titles(query) }
+    LaunchedEffect(titles, titles.wanted, titles.attempt) {
+        try {
+            while (titles.items.size < titles.wanted && !titles.done) {
+                val found = shelf.browse(query.copy(offset = titles.items.size, limit = PAGE))
+                val known = titles.items.map { it.key }.toSet()
+                titles.items += found.items.filter { it.key !in known }
+                titles.done = if (query.whole) !found.more && found.items.size < PAGE else titles.items.size >= found.total || found.items.isEmpty()
+                titles.total = found.total
+                if (found.items.isEmpty()) break
+            }
+        } catch (error: SeanceError) {
+            titles.error = error
+        }
+    }
+    return titles
+}
+
+private val SORTS = listOf(Sort.POPULARITY to "Populaires", Sort.DATE to "Récents", Sort.RATING to "Mieux notés")
 
 /** Tout un genre : le tri en haut, et le nom du titre choisi toujours lisible au même endroit. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GridScreen(layer: Layer.Grid) {
     var sort by remember { mutableStateOf(Sort.POPULARITY) }
-    val (titles, total, reach) = rememberTitles(remember(sort) { Browse(layer.type, layer.genre, sort) })
+    val list = rememberTitles(remember(sort) { Browse(layer.type, layer.genre, sort, whole = true) })
+    val titles = list.items
     var chosen by remember { mutableStateOf<Title?>(null) }
     val density = LocalDensity.current
     val pinned = remember(density) { Pinned(with(density) { 12.dp.toPx() }) }
@@ -84,16 +106,21 @@ fun GridScreen(layer: Layer.Grid) {
         Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = EdgeY), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.weight(1f).height(56.dp)) {
                 T(chosen?.title ?: layer.name, Type.title, lines = 1)
-                T(chosen?.let { facts(it, null) } ?: total?.let { plural(it, "titre") } ?: "", Type.strong, color = Muted, lines = 1)
+                T(chosen?.let { facts(it, null) } ?: "", Type.strong, color = Muted, lines = 1)
             }
             Row(Modifier.focusRestorer().focusGroup(), Arrangement.spacedBy(8.dp)) {
                 SORTS.forEach { (value, label) -> Button(label, { sort = value }, lit = sort == value, initial = value == sort, onFocus = { chosen = null }) }
             }
         }
+        if (titles.isEmpty()) return@Column when {
+            list.error != null -> Message(Scenes.broken, "La liste n’a pas pu s’afficher", message(list.error!!), "Réessayer", list::retry)
+            list.total != null -> Message(Scenes.nothing, "Rien dans ce genre", "Vos films et séries n’en contiennent pas pour l’instant.")
+            else -> Waiting()
+        }
         CompositionLocalProvider(LocalBringIntoViewSpec provides pinned) {
             LazyVerticalGrid(GridCells.Fixed(7), Modifier.fillMaxSize().padding(top = 16.dp).focusRestorer().focusGroup(), rememberLazyGridState(), PaddingValues(Edge, 12.dp, Edge, 60.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(titles.size, { titles[it].key }) { i ->
-                    reach(i)
+                    LaunchedEffect(i, list) { list.reach(i) }
                     PosterTile(titles[i], Modifier, onFocus = { chosen = titles[i] })
                 }
             }
@@ -121,7 +148,9 @@ fun SearchScreen() {
     val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { text = it.lowercase() }
     }
-    val (titles, total, reach) = rememberTitles(remember(settled) { Browse(search = settled, limit = PAGE) })
+    val list = rememberTitles(remember(settled) { Browse(search = settled, limit = PAGE) })
+    val titles = list.items
+    val total = list.total
     var universes by remember { mutableStateOf<List<UniverseCard>>(emptyList()) }
     LaunchedEffect(settled) {
         val wanted = normalize(settled)
@@ -159,12 +188,12 @@ fun SearchScreen() {
             }
         }
         Column(Modifier.weight(1f).padding(start = 32.dp)) {
-            T(if (settled.isEmpty()) "Les plus populaires" else if (total == null) "" else plural(total, "résultat"), Type.heading, Modifier.height(36.dp), lines = 1)
+            T(if (settled.isEmpty()) "Les plus populaires" else if (total == null) "Recherche…" else plural(total, "résultat"), Type.heading, Modifier.height(36.dp), lines = 1)
             if (total == 0 && universes.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(end = Edge, bottom = 80.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                     Hall(120.dp, scene = Scenes.nothing)
                     T("Rien à ce nom", Type.heading, Modifier.padding(top = 14.dp))
-                    T(if (status?.activity != null) "Vos titres sont encore en cours de reconnaissance." else "Essayez quelques lettres seulement, ou le titre original.", color = Muted)
+                    T(if (status?.activity != null) "Vos films et séries arrivent encore." else "Essayez quelques lettres seulement, ou le titre original.", color = Muted)
                 }
                 return@Column
             }
@@ -176,7 +205,7 @@ fun SearchScreen() {
             CompositionLocalProvider(LocalBringIntoViewSpec provides pinned) {
                 LazyVerticalGrid(GridCells.Fixed(5), Modifier.fillMaxSize().focusRestorer().focusGroup(), contentPadding = PaddingValues(6.dp, 12.dp, Edge, 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(titles.size, { titles[it].key }) { i ->
-                        reach(i)
+                        LaunchedEffect(i, list) { list.reach(i) }
                         PosterTile(titles[i], Modifier)
                     }
                 }

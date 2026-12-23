@@ -22,8 +22,8 @@ suspend fun composeHeadlines(
     val lastYear = now.minusDays(400).toString()
     val opinions = shelf.read { opinions() }
     val watched = shelf.read { watched() }
-    val recent = shelf.read { types.flatMap { pick(Pick(it, from = lastYear, to = today, minRating = 6.8, minVotes = 100, limit = 30)) } }
-    val acclaimed = shelf.read { types.flatMap { pick(Pick(it, to = lastYear, minRating = 7.6, minVotes = 1000, limit = 30)) } }
+    val recent = types.mapAsync { shelf.pick(Pick(it, from = lastYear, to = today, minRating = 6.8, minVotes = 100, limit = 30)) }.flatten()
+    val acclaimed = types.mapAsync { shelf.pick(Pick(it, to = lastYear, minRating = 7.6, minVotes = 1000, limit = 30)) }.flatten()
 
     val liked = opinions.liked.map { it.key }.toSet()
     val seeds = (opinions.liked + watched).distinctBy { it.key }.filter { it.key !in opinions.disliked }
@@ -63,6 +63,6 @@ suspend fun composeHeadlines(
         Source("Très bien noté", queue(acclaimed))
     ))
     // Petite bibliothèque : on complète avec ce qu'il y a, sans exigence de note.
-    if (chosen.size < COUNT) take(listOf(Source("Dans votre bibliothèque", shelf.read { browse(Browse(type, limit = 40)) }.items.filter(::usable))))
+    if (chosen.size < COUNT) take(listOf(Source("À voir chez vous", shelf.browse(Browse(type, limit = 40)).items.filter(::usable))))
     return chosen
 }

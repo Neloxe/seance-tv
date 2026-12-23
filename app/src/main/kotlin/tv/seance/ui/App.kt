@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,7 +67,10 @@ fun App(app: SeanceApp) = CompositionLocalProvider(LocalApp provides app) {
     LaunchedEffect(status) { status?.let { state.follow(it) } }
     Box(Modifier.fillMaxSize().background(Night)) {
         val known = status
-        if (known != null) {
+        val release = app.updates.due
+        if (release != null && state.layers.none { it is Layer.Play || it is Layer.Trailer }) UpdateScreen(release)
+        else if (known == null) Waiting()
+        else {
             if (known.sources.isEmpty() && known.activity == null || app.settings.tmdbKey == null) {
                 // Première ouverture : rien d'autre à montrer que la connexion.
                 // Une seule page pour le téléphone, quel que soit le chemin choisi.
@@ -214,7 +218,6 @@ private fun Shell(app: SeanceApp) {
             LibraryBadge(open)
         }
         LibraryPopup(Modifier.align(Alignment.TopEnd))
-        UpdatePopup(Modifier.align(Alignment.BottomEnd))
     }
 }
 
@@ -235,7 +238,6 @@ private fun LibraryBadge(open: Boolean) {
 fun progress(s: tv.seance.core.LibraryStatus): String = when (s.activity) {
     Activity.IMPORT -> if (s.imported > 0) "${formatCount(s.imported)} titres lus" else "Lecture de la liste…"
     Activity.MATCH -> "${formatCount(s.total - s.pending)} titres reconnus sur ${formatCount(s.total)}"
-    Activity.ENRICH -> "Détails : encore ${formatCount(s.toEnrich)}"
     null -> ""
 }
 
@@ -256,36 +258,35 @@ private fun LibraryPopup(modifier: Modifier) {
         Row(Modifier.background(Panel, RoundedCornerShape(14.dp)).padding(14.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Hall(48.dp, scene = if (s.activity == Activity.IMPORT) Scenes.arriving else Scenes.filling, input = if (s.total == 0) 0f else 1 - s.pending.toFloat() / s.total)
             Column {
-                T(if (s.activity == Activity.IMPORT) "Votre bibliothèque arrive" else "Vous pouvez déjà choisir un film", Type.strong)
+                T(if (s.activity == Activity.IMPORT) "Vos films et séries arrivent" else "Vous pouvez déjà choisir un film", Type.strong)
                 T(progress(s), Type.small, color = Muted)
             }
         }
     }
 }
 
-/** Annonce une seule fois la version prête, sans jamais couvrir un film ni une fiche. */
+/** Une version prête s'installe avant tout le reste, sauf pendant un film. */
 @Composable
-private fun UpdatePopup(modifier: Modifier) {
-    val ready = LocalApp.current.updates.step as? tv.seance.Updates.Step.Ready
-    val active = LocalActive.current
-    var told by remember { mutableStateOf(0) }
-    var shown by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(ready?.release?.code, active) {
-        if (ready == null || !active || told == ready.release.code) return@LaunchedEffect
-        delay(3000)
-        told = ready.release.code
-        shown = ready.release.name
-        delay(8000)
-        shown = null
+private fun UpdateScreen(release: tv.seance.Release) {
+    val updates = LocalApp.current.updates
+    LaunchedEffect(release.code) {
+        // Le temps de lire qu'il faudra la rouvrir : Android interdit à l'app de le faire elle-même.
+        delay(4000)
+        updates.installOnce()
     }
-    var name by remember { mutableStateOf("") }
-    shown?.let { name = it }
-    AnimatedVisibility(shown != null, modifier.padding(bottom = EdgeY, end = Edge), fadeIn(), fadeOut()) {
-        Row(Modifier.background(Panel, RoundedCornerShape(14.dp)).padding(14.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Hall(48.dp, scene = Scenes.arriving)
-            Column {
-                T("Séance $name est prête", Type.strong)
-                T("À installer depuis les réglages", Type.small, color = Muted)
+    val busy = updates.step is tv.seance.Updates.Step.Installing
+    val trouble = updates.trouble
+    CompositionLocalProvider(LocalMemory provides remember(busy, trouble) { Memory() }) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 160.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Hall(140.dp, scene = if (trouble != null) Scenes.broken else Scenes.arriving)
+            T(if (busy) "Séance se met à jour" else "Séance ${release.name} est prête", Type.title, Modifier.padding(top = 18.dp))
+            T(
+                if (busy) "Séance va se fermer. Rouvrez-la dans quelques secondes." else trouble ?: "Cette mise à jour est nécessaire pour continuer. Séance se fermera pour l’installer : il suffira de la rouvrir.",
+                Type.body, Modifier.padding(top = 6.dp, bottom = 20.dp).widthIn(max = 460.dp), Muted, align = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            if (!busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(if (trouble == null) "Installer" else "Réessayer", updates::install, primary = true, initial = true)
+                if (trouble != null) Button("Continuer sans", updates::skip)
             }
         }
     }

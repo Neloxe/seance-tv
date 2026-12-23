@@ -25,7 +25,12 @@ class Streams(private val client: SourceClient) {
                 client.file(input, "movie", ref, extension(info.child("movie_data").text("container_extension")))
             }
             is SourceInput.M3u -> client.m3u(input) { lines ->
-                m3uEntries(lines).firstOrNull { (name, url) -> name == ref && classify(name, url) == MediaType.MOVIE }?.second
+                var other: String? = null
+                m3uEntries(lines).firstOrNull { entry ->
+                    val match = matchesRef(entry, MediaType.MOVIE, ref)
+                    if (match == 1 && other == null) other = entry.url
+                    match == 2
+                }?.url ?: other
             } ?: throw SeanceError(Failure.STREAM_MISSING)
         }
     }
@@ -48,20 +53,22 @@ class Streams(private val client: SourceClient) {
                         positive(raw.number("added"))?.let { it * 1000L })
                 }
             is SourceInput.M3u -> client.m3u(input) { lines ->
-                m3uEntries(lines).filter { (name, url) -> seriesName(name) == ref && classify(name, url) == MediaType.TV }
-                    .mapNotNull { (name, url) -> episodeOf(name)?.let { (season, episode) -> EpisodeStream(season, episode, url, null) } }.toList()
+                val found = m3uEntries(lines).mapNotNull { entry ->
+                    val match = matchesRef(entry, MediaType.TV, ref)
+                    if (match == 0) null else episodeOf(entry.name)?.let { (season, episode) -> match to EpisodeStream(season, episode, entry.url, null) }
+                }.toList()
+                (found.filter { it.first == 2 }.ifEmpty { found }).map { it.second }
             }
         }
         found.distinctBy { it.season to it.episode }.sortedWith(compareBy({ it.season }, { it.episode }))
     }
 }
 
-private val FRENCH = Regex("(?i)\\b(?:MULTI|VFF?|VFQ|TRUEFRENCH|FRENCH|FR)\\b")
-private val VOST = Regex("(?i)VOST")
+private val IN_FRENCH = mapOf("fr" to 6, "multi" to 6, null to 3, "vost" to 2, "vo" to 1, "en" to 1)
+private val IN_ORIGINAL = mapOf("vost" to 6, "multi" to 4, "vo" to 4, null to 3, "en" to 3, "fr" to 3)
 private val HEAVY = Regex("(?i)\\b(?:4K|UHD|2160p)\\b")
 
 /** La langue demandée d'abord, puis la moins lourde ou, sur une télé 4K, la plus fine. */
-fun preferred(versions: List<Version>, original: Boolean = false, uhd: Boolean = false): Version? = versions.maxByOrNull { (_, _, name) ->
-    (if (!original && FRENCH.containsMatchIn(name)) 2 else 0) - (if (VOST.containsMatchIn(name) != original) 3 else 0) +
-        (if (HEAVY.containsMatchIn(name)) (if (uhd) 1 else -1) else 0)
+fun preferred(versions: List<Version>, original: Boolean = false, uhd: Boolean = false): Version? = versions.maxByOrNull { v ->
+    ((if (original) IN_ORIGINAL else IN_FRENCH)[v.language] ?: 0) + (if (HEAVY.containsMatchIn(v.name)) (if (uhd) 0.5 else -0.5) else 0.0)
 }

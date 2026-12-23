@@ -65,7 +65,8 @@ data class Details(
     /** Réalisation pour un film, création pour une série. */
     val authors: List<String>,
     val cast: List<Person>,
-    val similar: List<Title>,
+    /** Gardent de quoi être reconnus dans vos sources. */
+    val similar: List<TitleRecord>,
     /** Affiche sans texte. */
     val art: String?
 )
@@ -154,14 +155,16 @@ data class Universe(
     val missing: List<Title> = emptyList()
 )
 
-enum class Sort { POPULARITY, DATE, RATING, TITLE }
+enum class Sort { POPULARITY, DATE, RATING }
 
 data class Browse(
     val type: MediaType? = null, val genre: Int? = null, val sort: Sort = Sort.POPULARITY,
-    val search: String = "", val offset: Int = 0, val limit: Int = 20
+    val search: String = "", val offset: Int = 0, val limit: Int = 20,
+    /** Une grille lit les listes de TMDB aussi loin qu'il faut ; une rangée se contente des premières pages. */
+    val whole: Boolean = false
 )
 
-data class BrowseResult(val total: Int, val items: List<Title>)
+data class BrowseResult(val total: Int, val items: List<Title>, /** Il reste sans doute des titres plus loin. */ val more: Boolean = false)
 
 @Serializable
 sealed interface SourceInput {
@@ -172,15 +175,21 @@ sealed interface SourceInput {
     data class M3u(val url: String) : SourceInput
 }
 
-data class SourceInfo(val id: Long, val name: String, val importedAt: Long, val movies: Int, val series: Int)
+data class SourceInfo(val id: Long, val name: String, val importedAt: Long, val movies: Int, val series: Int,
+    /** Lue par une version de Séance qui en retenait moins : à relire. */
+    val outdated: Boolean = false
+)
 
-/** Titres reconnus dans une source, sans compter deux fois les versions d'un même film. */
-data class SourceTitles(val id: Long, val movies: Int, val series: Int)
+/** Films et séries différents : deux versions, ou deux sources, n'en font qu'un. */
+data class TitleCount(val movies: Int = 0, val series: Int = 0) {
+    val total: Int get() = movies + series
+}
 
-/** REVIEW : une correspondance plausible, à confirmer par l'utilisateur. */
+/** PENDING : encore sans fiche. REVIEW : une correspondance plausible, à confirmer par l'utilisateur. */
 enum class MatchStatus { PENDING, MATCHED, REVIEW, NONE }
 
-enum class Activity { IMPORT, MATCH, ENRICH }
+/** MATCH : une petite bibliothèque est lue en entier ; une grande se découvre au fil des pages. */
+enum class Activity { IMPORT, MATCH }
 
 data class LibraryStatus(
     val activity: Activity? = null,
@@ -189,11 +198,12 @@ data class LibraryStatus(
     val error: Failure? = null,
     val sources: List<SourceInfo> = emptyList(),
     val counts: Map<MatchStatus, Int> = emptyMap(),
-    val toEnrich: Int = 0,
+    val size: TitleCount = TitleCount(),
+    /** Change quand les pages sont à recomposer. */
+    val revision: Int = 0,
     /** Actualisation que personne n'a demandée : rien à annoncer. */
     val quiet: Boolean = false
 ) {
-    val matched: Int get() = counts[MatchStatus.MATCHED] ?: 0
     val total: Int get() = counts.values.sum()
     val pending: Int get() = counts[MatchStatus.PENDING] ?: 0
 }
@@ -201,7 +211,10 @@ data class LibraryStatus(
 /** Un nom fourni par une source, et la fiche proposée. */
 data class LibraryEntry(val workId: Long, val type: MediaType, val sourceName: String, val tmdb: Title?)
 
-data class Version(/** Source et référence dans cette source. */ val key: String, val workId: Long, val name: String, val source: String)
+data class Version(/** Source et référence dans cette source. */ val key: String, val workId: Long, val name: String, val source: String,
+    /** « fr », « multi », « vost », « vo », un code de pays ; null si rien ne la dit. */
+    val language: String? = languageOfName(name), val category: String? = null
+)
 
 /** Un film, ou un épisode ; saison et épisode valent 0 pour un film. */
 @Serializable

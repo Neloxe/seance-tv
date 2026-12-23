@@ -73,6 +73,7 @@ import tv.seance.core.MediaType
 import tv.seance.core.SeanceError
 import tv.seance.core.SourceInfo
 import tv.seance.core.Title
+import tv.seance.core.TitleCount
 import tv.seance.core.cleanName
 import tv.seance.message
 
@@ -207,6 +208,8 @@ fun SettingsScreen() {
     var chosen by remember { mutableStateOf<SourceInfo?>(null) }
     // Prête, la mise à jour passe en tête : deux touches suffisent depuis le menu.
     val due = app.updates.step.let { it is Updates.Step.Ready || it is Updates.Step.Installing }
+    /** Le foyer s'occupe de tout : ni source, ni clé à montrer. */
+    val member = home.state == HomeState.ON && !home.admin
     val late = s.sources.filter { System.currentTimeMillis() - it.importedAt > STALE }
     val toSolve = home.requests.isNotEmpty() || home.state == HomeState.EXPIRED || home.state == HomeState.ACCEPTED || late.isNotEmpty() || s.error != null
     var images by remember { mutableStateOf<Long?>(null) }
@@ -218,6 +221,9 @@ fun SettingsScreen() {
             base = listOf("", "-wal").sumOf { file.resolveSibling(file.name + it).length() }
         }
     }
+    // Un même film en deux versions ne compte qu'une fois, ici comme dans le total.
+    var sizes by remember { mutableStateOf(emptyMap<Long, TitleCount>()) }
+    LaunchedEffect(s.revision, s.sources.size) { sizes = app.library.shelf.read { s.sources.associate { it.id to size(listOf(it.id)) } } }
     val open = { state.push(Layer.Home()) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Start - 14.dp, end = Edge, top = EdgeY, bottom = 60.dp)) {
@@ -228,27 +234,29 @@ fun SettingsScreen() {
                     if (home.requests.isNotEmpty()) Choice(plural(home.requests.size, "demande d’accès", "demandes d’accès"), open, home.requests.joinToString(", ") { it.email }, icon = Icon.PLUS, initial = !due)
                     if (home.state == HomeState.EXPIRED) Choice("Reconnecter la télé au foyer", open, "La connexion a expiré. Un code par e-mail suffit.", icon = Icon.RESTART, initial = !due)
                     if (home.state == HomeState.ACCEPTED) Choice("Entrer dans le foyer", open, "Votre adresse est acceptée", icon = Icon.CHECK, initial = !due)
-                    late.forEachIndexed { i, source -> Choice("${source.name} n’est plus à jour", { state.refresh(source.id) }, "Dernière lecture le ${formatMoment(source.importedAt)}. OK pour réessayer.", icon = Icon.RESTART, initial = !due && i == 0) }
-                    s.error?.let { Choice("Reprendre l’identification", { app.library.resume() }, message(it), icon = Icon.RESTART, initial = !due) }
+                    late.forEachIndexed { i, source -> Choice(if (member) "Vos films et séries ne sont plus à jour" else "${source.name} n’est plus à jour", { state.refresh(source.id) }, "Dernière lecture le ${formatMoment(source.importedAt)}. OK pour réessayer.", icon = Icon.RESTART, initial = !due && i == 0) }
+                    s.error?.let { Choice("Réessayer", { app.library.resume() }, message(it), icon = Icon.RESTART, initial = !due) }
                 }
             }
             if (app.foyer.enabled) item {
                 Group("Mon foyer") {
                     val first = !due && !toSolve
-                    if (home.state == HomeState.ON) Choice("Mon foyer", open, listOfNotNull(home.email, if (home.sharedSources > 0) plural(home.sharedSources, "source fournie", "sources fournies") else null, if (home.admin) plural(home.members.size, "personne") else null).joinToString(", "), icon = Icon.HOME, initial = first)
+                    if (home.state == HomeState.ON) Choice("Mon foyer", open, listOfNotNull(home.email, if (home.admin) plural(home.members.size, "personne") else null).joinToString(", "), icon = Icon.HOME, initial = first)
                     else Choice(if (home.state == HomeState.WAITING) "Demande en attente" else "Rejoindre un foyer", open, if (home.state == HomeState.WAITING) "L’administrateur doit accepter ${home.email}" else "Les mêmes films et séries sur tous vos appareils, sans rien régler", icon = Icon.HOME, initial = first)
                 }
             }
             item {
                 Group("Films et séries") {
-                    s.sources.forEachIndexed { i, source ->
-                        val count = listOfNotNull(if (source.movies > 0) plural(source.movies, "film") else null, if (source.series > 0) plural(source.series, "série") else null).joinToString(" et ")
+                    val (given, own) = s.sources.partition { member && it.id in home.managed }
+                    if (given.isNotEmpty()) Choice(formatSize(s.size), { given.forEach { state.refresh(it.id) } }, "Relus tous les jours. OK pour les actualiser.", icon = Icon.LAYERS)
+                    own.forEachIndexed { i, source ->
+                        val count = formatSize(sizes[source.id] ?: TitleCount(source.movies, source.series))
                         Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count, ${if (source.id in home.managed) "fournie par le foyer" else "relue tous les jours"}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled)
                     }
                     Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
                     val review = (s.counts[MatchStatus.REVIEW] ?: 0) + (s.counts[MatchStatus.NONE] ?: 0)
-                    if (review > 0) Choice("Titres à vérifier", { state.push(Layer.Review()) }, "${plural(review, "titre")} dont la fiche reste à confirmer", icon = Icon.SEARCH)
-                    T(s.activity?.let { progress(s) } ?: "${plural(s.matched, "vidéo reconnue", "vidéos reconnues")} sur ${formatCount(s.total)}", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
+                    if (review > 0) Choice("Titres à vérifier", { state.push(Layer.Review()) }, "${plural(review, "titre")} dont l’affiche reste à confirmer", icon = Icon.SEARCH)
+                    if (s.activity != null || s.sources.size > 1 && given.isEmpty()) T(s.activity?.let { progress(s) } ?: "En tout, ${formatSize(s.size)}", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
                 }
             }
             item {
@@ -260,9 +268,7 @@ fun SettingsScreen() {
             }
             item {
                 Group("Affiches et fiches") {
-                    val given = home.state == HomeState.ON && home.sharedKey == true && !home.admin
-                    if (given) T("Fournies par la clé TMDB du foyer.", modifier = Modifier.padding(start = 14.dp), color = Muted)
-                    else Choice("Changer la clé TMDB", { state.push(Layer.Connect(false)) }, if (home.admin) "Le foyer recevra la nouvelle" else null, icon = Icon.SETTINGS)
+                    if (!member || home.sharedKey != true) Choice("Changer la clé TMDB", { state.push(Layer.Connect(false)) }, if (home.admin) "Le foyer recevra la nouvelle" else null, icon = Icon.SETTINGS)
                     T("Affiches, résumés et bandes-annonces viennent de themoviedb.org. Séance n’est ni approuvée ni certifiée par TMDB.", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
                 }
             }
@@ -278,7 +284,7 @@ fun SettingsScreen() {
                             state.say("Images effacées. Elles reviendront au fil de vos visites.")
                         }
                     }, images?.let(::formatSize), icon = Icon.ERASE)
-                    if (s.sources.isNotEmpty()) Choice("Effacer les films et les séries", { asking = Ask.ERASE }, "Listes et identifiants des sources${base?.let { ", ${formatSize(it)}" } ?: ""}", icon = Icon.ERASE)
+                    if (s.sources.isNotEmpty()) Choice("Effacer les films et les séries", { asking = Ask.ERASE }, base?.let(::formatSize), icon = Icon.ERASE)
                 }
                 if (app.updates.enabled && !due) Group("Application") { UpdateChoice(false) }
                 else T("Séance ${BuildConfig.VERSION_NAME}", Type.small, Modifier.padding(start = 14.dp), Muted)
@@ -337,10 +343,11 @@ private fun describe(account: Account): String = when (account.state) {
 private fun ErasePanel(s: LibraryStatus, home: HomeStatus, close: () -> Unit) {
     val state = LocalApp.current.state
     val joined = home.state == HomeState.ON || home.state == HomeState.EXPIRED
+    val member = home.state == HomeState.ON && !home.admin
     val own = s.sources.filter { it.id !in home.managed }
     SidePanel("Effacer les films et les séries ?", close) {
         T(
-            "Les listes et les identifiants des sources quittent cette télé. Vos reprises, Ma liste et vos avis sont gardés." +
+            "Ils quittent cette télé${if (member) "" else ", avec les identifiants des sources"}. Vos reprises, Ma liste et vos avis sont gardés." +
                 if (joined && own.isNotEmpty()) " ${own.joinToString(", ") { it.name }} ne vient pas du foyer : il faudra la ressaisir." else "",
             modifier = Modifier.padding(bottom = 14.dp), color = Muted
         )
@@ -447,7 +454,7 @@ fun MatchScreen(layer: Layer.Match) {
         T("Quelle est la bonne fiche ?", Type.title)
         T(layer.name, color = Muted, lines = 1)
         Row(Modifier.padding(top = 14.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.Bottom) {
-            Box(Modifier.width(420.dp)) { Field("Rechercher sur TMDB", query) { query = it } }
+            Box(Modifier.width(420.dp)) { Field("Titre à chercher", query) { query = it } }
             Button(if (layer.type == MediaType.MOVIE) "Ce n’est pas un film" else "Ce n’est pas une série", { assign(null) })
         }
         val titles = found

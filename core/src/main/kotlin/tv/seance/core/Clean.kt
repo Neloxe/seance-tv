@@ -9,11 +9,11 @@ data class NameQuery(val title: String, val year: Int?)
 private val MAX_YEAR = Year.now().value + 2
 private const val I = "(?i)"
 private const val CODE =
-    "(?:FR|FRA|VF|VFF|VFQ|VO|VOST|VOSTFR|MULTI|EN|ENG|UK|US|USA|DE|GER|ES|ESP|SP|IT|ITA|PT|BR|NL|BE|CH|CA|QC|AR|ARA|TR|PL|RO|RU|AL|EX-?YU|SE|SW|NO|DK|FI|GR|IN|HI|LAT?|AF|4K|8K|UHD|FHD|HD|SD|HDR|3D|VIP|NF|NETFLIX|AMZ|AMAZON|PRIME|DISNEY\\+?|D\\+|HBO|MAX|APPLE\\+?|A\\+|VOD|FILMS?|SERIES?)"
+    "(?:FRENCH|FRANCE|FRAN[CÇ]AIS|ENGLISH|FR|FRA|VF|VFF|VFQ|VO|VOST|VOSTFR|MULTI|EN|ENG|UK|US|USA|DE|GER|ES|ESP|SP|IT|ITA|PT|BR|NL|BE|CH|CA|QC|AR|ARA|TR|PL|RO|RU|AL|EX-?YU|SE|SW|NO|DK|FI|GR|IN|HI|LAT?|AF|4K|8K|UHD|FHD|HD|SD|HDR|3D|VIP|NF|NETFLIX|AMZ|AMAZON|PRIME|DISNEY\\+?|D\\+|HBO|MAX|APPLE\\+?|A\\+|VOD|SRS|FILMS?|S[EÉ]RIES?)"
 private const val GROUP = "$CODE(?:[\\s/+_\\-]+$CODE)*"
-private val PREFIX = Regex("^\\s*(?:[|\\[(]\\s*$GROUP\\s*[|\\])]|$GROUP\\s*(?:[|:]|-\\s))\\s*[\\-:|]?\\s*")
+private val PREFIX = Regex("^\\s*(?:[|\\[(]\\s*$GROUP\\s*[|\\])]|$GROUP\\s*(?:[|:]|-\\s)|(?:FR|FRA|VF|VFF|VOSTFR|MULTI|EN)-(?=\\p{L}{2}))\\s*[\\-:|]?\\s*")
 private const val TAG =
-    "(?:2160p|1440p|1080[pi]|720p|576p|480p|4K|8K|UHD|FHD|HDR10\\+?|HDR|DV|DOLBY ?VISION|[xh] ?\\.?26[45]|HEVC|AVC|10 ?bits?|WEB[ \\-]?DL|WEB[ \\-]?RIP|WEB|BLU-?RAY|BD-?RIP|BR-?RIP|DVD-?RIP|HD-?RIP|HDLIGHT|4KLIGHT|HDTV|HD-?CAM|HD-?TS|CAM|TS|MULTI|DUAL|VFF|VFQ|VFI|VF2?|VOSTFR|VOSTA?|VO|SUB-?FRENCH|TRUEFRENCH|FRENCH|FR|EN|E?AC-?3|DTS(?:-HD)?|AAC|DDP?5? ?1?|ATMOS|REMUX|REPACK|PROPER|IMAX|EXTENDED|UNRATED|HQ|LQ|HD|SD|3D)"
+    "(?:2160p|1440p|1080[pi]|720p|576p|480p|4K|8K|UHD|FHD|HDR10\\+?|HDR|DV|DOLBY ?VISION|[xh] ?\\.?26[45]|HEVC|AVC|10 ?bits?|WEB[ \\-]?DL|WEB[ \\-]?RIP|WEB|BLU-?RAY|BD-?RIP|BR-?RIP|DVD-?RIP|HD-?RIP|HDLIGHT|4KLIGHT|HDTV|HD-?CAM|HD-?TS|CAM|TS|MULTI|DUAL|VFF|VFQ|VFI|VF2?|VOSTFR|VOSTA?|VO|SUB-?FRENCH|TRUEFRENCH|FRENCH|FR|EN|E?AC-?3|DTS(?:-HD)?|AAC|DDP?5? ?1?|ATMOS|REMUX|REPACK|PROPER|IMAX|EXTENDED|UNRATED|INT[EÉeé]GRALE|HQ|LQ|HD|SD|3D)"
 private val TRAILING_TAG = Regex("$I(?:^|[\\s|,:\\-]+)$TAG\\s*$")
 private val ONLY_TAGS = Regex("$I^\\s*$TAG(?:[\\s,/+|\\-]+$TAG)*\\s*$")
 
@@ -34,8 +34,49 @@ private val SPACES = Regex("\\s+")
 private val EDGES = Regex("^[\\s|:,._\\-]+|[\\s|:,_\\-]+$")
 private fun tidy(text: String): String = text.replace(SPACES, " ").replace(EDGES, "").trim()
 
+private val TRAILING_FRENCH = Regex("[\\s|,:\\-]+FRAN[CÇ]AISE?\\s*$")
+/** « Game of Thrones FRANCAIS » : en capitales seulement, car « Un Français » est aussi un titre. */
+private fun dropFrench(text: String): String {
+    val found = TRAILING_FRENCH.find(text) ?: return text
+    val before = text.substring(0, found.range.first)
+    return if (before.any { it.isLowerCase() }) before else text
+}
+
+private val FLAG = Regex("[\\x{1F1E6}-\\x{1F1FF}]{2}")
+private val ORNAMENTS = Regex("[\\u2500-\\u25FF\\u2605\\u2606\\u2758-\\u275A\\u4E28\\uFF5C\\u2022\\u2726\\u2756]+")
+
+/** Exposants, barres, puces, étoiles et drapeaux décoratifs, ramenés à des lettres et à un séparateur ordinaires. */
+private fun plain(raw: String): String {
+    if (raw.all { it.code < 0xA0 || it in 'À'..'ÿ' }) return raw.trim()
+    val text = FLAG.replace(Normalizer.normalize(raw, Normalizer.Form.NFKC)) { flag ->
+        val text = flag.value
+        "${'A' + (text.codePointAt(0) - 0x1F1E6)}${'A' + (text.codePointAt(2) - 0x1F1E6)} | "
+    }
+    return ORNAMENTS.replace(text, "|").trim()
+}
+
+private val BRACKET_TEXT = Regex("\\([^()]*\\)|\\[[^\\[\\]]*\\]")
+private val SOFT_DOTS = Regex("[._]")
+/** Après le numéro vient souvent le titre de l'épisode : seule une étiquette finale en capitales compte. */
+private val AFTER_EPISODE = Regex("(?:^|[\\s|(\\[\\-])(VOSTFR|VOST|MULTI|TRUEFRENCH|FRENCH|VFF|VFQ|VF|FR|VO|ENG?)[\\])\\s]*$")
+
+/** Langue annoncée autour du titre : « FR | … », « … (VOSTFR) », « … S01 E02 VF ». Le titre lui-même ne compte pas. */
+fun languageOfName(raw: String): String? {
+    val text = plain(raw).replace('_', ' ')
+    val episode = EPISODE.find(text)
+    val head = if (episode == null) text else text.substring(0, episode.range.first)
+    var rest = head
+    repeat(3) { rest = PREFIX.replaceFirst(rest, "") }
+    val brackets = BRACKETS.findAll(rest).map { m -> (m.groups[1] ?: m.groups[2])!!.value.trim() }.filter { b -> b.length <= 30 && b.any { it.isLetter() } }.toList()
+    val bare = SOFT_DOTS.replace(BRACKET_TEXT.replace(rest, " ").trimEnd(), " ")
+    val tail = bare.substring(stripTrailingTags(bare).length)
+    val tags = (listOf(head.substring(0, head.length - rest.length), tail) + brackets).filter { it.isNotBlank() }
+    return (if (tags.isEmpty()) null else languageIn(tags.joinToString(" | ")))
+        ?: episode?.let { AFTER_EPISODE.find(it.value)?.groupValues?.get(1)?.let(::languageIn) }
+}
+
 private tailrec fun stripTrailingTags(text: String): String {
-    val next = TRAILING_TAG.replaceFirst(text, "")
+    val next = dropFrench(TRAILING_TAG.replaceFirst(text, ""))
     return if (next == text || tidy(next).isEmpty()) text else stripTrailingTags(next)
 }
 
@@ -54,8 +95,7 @@ fun clueOf(name: String, year: Int?): String =
 
 /** « FR | Dune.Part.Two (2024) 4K MULTI » → recherches TMDB, de la plus à la moins probable. */
 fun cleanName(raw: String): List<NameQuery> {
-    // NFKC ramène les exposants décoratifs (ᴴᴰ, ⁴ᴷ) à des lettres ordinaires.
-    val normalized = Normalizer.normalize(raw, Normalizer.Form.NFKC).trim()
+    val normalized = plain(raw)
     // « Comme.des.betes.2.2019.MULTi » : sans aucune espace, les points en tiennent lieu.
     val dotted = normalized.none { it.isWhitespace() } && WORD_DOTS.findAll(normalized).count() >= 2
     var text = (if (dotted) normalized.replace(DOTS, " ") else normalized).replace(INNER_DOTS, " ").replace('_', ' ')

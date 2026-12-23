@@ -77,9 +77,7 @@ private fun themes(best: List<Title>, day: Int, rows: Set<String>, shown: Set<St
     fun fresh(titles: List<Title>, seed: Int): List<Title> = shuffle(titles.filter { it.key !in shown }.take(MIX), seed)
     fun genre(type: MediaType, decade: Int? = null): List<Theme> = GENRE_ROWS.getValue(type).map { (id, name) ->
         {
-            val pool = shelf.read {
-                pick(Pick(type, listOf(id), minVotes = 50, limit = DEPTH, from = decade?.let { "$it-01-01" }, to = decade?.let { "${it + 9}-12-31" }))
-            }
+            val pool = shelf.pick(Pick(type, listOf(id), minVotes = 50, limit = DEPTH, from = decade?.let { "$it-01-01" }, to = decade?.let { "${it + 9}-12-31" }))
             Row("genre-${type.id}-$id-${decade ?: "all"}", decade?.let { "$name des années ${decadeName(it)}" } ?: name, fresh(pool, day + id))
         }
     }

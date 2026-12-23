@@ -204,8 +204,8 @@ fun message(error: SeanceError): String {
 
 fun message(failure: Failure): String = when (failure) {
     Failure.INVALID_KEY -> "TMDB refuse cette clé. Vérifiez-la sur themoviedb.org."
-    Failure.NETWORK -> "TMDB ne répond pas. Vérifiez la connexion Internet de la télé."
-    Failure.RATE_LIMIT -> "TMDB demande de patienter. Réessayez dans une minute."
+    Failure.NETWORK -> "Les affiches et les fiches n’arrivent pas. Vérifiez la connexion Internet de la télé."
+    Failure.RATE_LIMIT -> "Trop de demandes à la fois. Réessayez dans une minute."
     Failure.NOT_FOUND -> "Ce titre n’existe plus."
     Failure.SOURCE_AUTH -> "Le fournisseur refuse ce nom d’utilisateur ou ce mot de passe."
     Failure.SOURCE_UNREACHABLE -> "Le fournisseur ne répond pas. Vérifiez l’adresse."

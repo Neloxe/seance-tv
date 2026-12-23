@@ -6,6 +6,7 @@ import java.time.LocalDate
 
 private const val SIMILAR_COUNT = 12
 private const val UNIVERSE_COUNT = 16
+private const val GENRE_POOL = 30
 
 /** Identifiants de genres TMDB, dans l'ordre d'affichage. Films et séries n'ont pas la même liste. */
 val GENRES: Map<MediaType, List<Pair<Int, String>>> = mapOf(
@@ -30,7 +31,7 @@ suspend fun <T> orElse(fallback: T, load: suspend () -> T): T = try {
 }
 
 suspend fun composeHome(catalog: Catalog, shelf: Shelf, now: LocalDate = today()): Page = coroutineScope {
-    val popular = shelf.read { browse(Browse(limit = POOL)) }.items
+    val popular = shelf.browse(Browse(limit = POOL)).items
     // Rien d'identifié pour l'instant : inutile d'interroger TMDB.
     if (popular.isEmpty()) return@coroutineScope Page()
 
@@ -40,9 +41,14 @@ suspend fun composeHome(catalog: Catalog, shelf: Shelf, now: LocalDate = today()
     val universes = shelf.read { universes() }
     val trendingNow = later { attempts.of(emptyList()) { shelf.owned(catalog.trending()) } }
     val nowPlaying = later { attempts.of(emptyList()) { shelf.owned(catalog.nowPlaying()) } }
-    val s = composeSuggestions(catalog, shelf, universes, opinions.liked, now, attempts)
+    val suggestions = later { composeSuggestions(catalog, shelf, universes, opinions.liked, now, attempts) }
+    val added = later { shelf.recentlyAdded(ROW_SIZE) }
+    val movies = later { attempts.of(BrowseResult(0, emptyList())) { shelf.browse(Browse(MediaType.MOVIE, sort = Sort.DATE, limit = POOL)) }.items }
+    val series = later { attempts.of(BrowseResult(0, emptyList())) { shelf.browse(Browse(MediaType.TV, sort = Sort.DATE, limit = POOL)) }.items }
+    val best = later { attempts.of(BrowseResult(0, emptyList())) { shelf.browse(Browse(sort = Sort.RATING, limit = POOL)) }.items }
     val trending = trendingNow.await()
 
+    val s = suggestions.await()
     val rows = withoutRepeats(
         listOf(Row("trending", "Tendances de la semaine", trending), Row("listed", "Ma liste", opinions.listed), s.season) + s.liked + listOf(
             s.digital,
@@ -50,14 +56,14 @@ suspend fun composeHome(catalog: Catalog, shelf: Shelf, now: LocalDate = today()
             s.director,
             s.mood,
             Row("nowPlaying", "À l’affiche au cinéma", nowPlaying.await()),
-            Row("added", "Ajoutés récemment", shelf.read { recentlyAdded(ROW_SIZE) }),
+            Row("added", "Ajoutés récemment", added.await()),
             s.gems,
             s.short,
-            Row("movies", "Films les plus récents", shelf.read { browse(Browse(MediaType.MOVIE, sort = Sort.DATE, limit = POOL)) }.items),
-            Row("series", "Séries les plus récentes", shelf.read { browse(Browse(MediaType.TV, sort = Sort.DATE, limit = POOL)) }.items),
+            Row("movies", "Films les plus récents", movies.await()),
+            Row("series", "Séries les plus récentes", series.await()),
             s.decade,
             s.actor,
-            Row("best", "Les mieux notés", shelf.read { browse(Browse(sort = Sort.RATING, limit = POOL)) }.items),
+            Row("best", "Les mieux notés", best.await()),
             Row("popular", "Les plus populaires", popular)
         ),
         opinions.disliked
@@ -89,12 +95,14 @@ fun withoutRepeats(rows: List<Row>, refused: Set<String>): List<Row> {
 }
 
 suspend fun composeType(type: MediaType, catalog: Catalog, shelf: Shelf, now: LocalDate = today()): Page {
-    val genres = shelf.read { genres(type) }.toSet()
-    val trending = orElse(emptyList()) { shelf.owned(catalog.trending()) }
+    val (trending, pools) = coroutineScope {
+        val trending = later { orElse(emptyList()) { shelf.owned(catalog.trending()) } }
+        val pools = GENRES.getValue(type).mapAsync { (id) -> shelf.browse(Browse(type, id, limit = GENRE_POOL)).items }
+        trending.await() to pools
+    }
     // Un film d'action et de science-fiction n'ouvre qu'une seule rangée ; les suivantes le renvoient à la fin.
     val shown = HashSet<String>()
-    val rows = GENRES.getValue(type).filter { it.first in genres }.map { (id, label) ->
-        val pool = shelf.read { browse(Browse(type, id, limit = ROW_SIZE * 3)) }.items
+    val rows = GENRES.getValue(type).zip(pools) { (id, label), pool ->
         val items = (pool.filter { it.key !in shown } + pool.filter { it.key in shown }).take(ROW_SIZE)
         shown += items.map { it.key }
         Row("genre-$id", label, items, id)
@@ -119,13 +127,13 @@ private val THEMES = listOf(
 /** Univers en cours parmi lesquels tourne celui du jour. */
 private const val FOLLOWED = 3
 
-suspend fun composeUniverses(shelf: Shelf, now: LocalDate = today()): UniverseHub = shelf.read {
-    val cards = universes()
-    val followed = watched().take(8).flatMap { universesOf(it.key) }.filter { it.seen < it.count }.map { it.key }.distinct().take(FOLLOWED)
+suspend fun composeUniverses(shelf: Shelf, now: LocalDate = today()): UniverseHub {
+    val cards = shelf.read { universes() }
+    val followed = shelf.read { watched().take(8).flatMap { universesOf(it.key) }.filter { it.seen < it.count }.map { it.key }.distinct().take(FOLLOWED) }
     val pool = followed.ifEmpty { cards.filter { it.look != null && it.backdrop != null && it.count > 2 }.map { it.key } }
     val shelves = THEMES.map { theme -> theme to cards.filter { it.look?.theme == theme } } + ("Sagas" to cards.filter { it.kind == UniverseKind.SAGA })
-    UniverseHub(
-        featured = pool.getOrNull(if (pool.isEmpty()) 0 else Math.floorMod(now.number, pool.size))?.let { universe(it) },
+    return UniverseHub(
+        featured = pool.getOrNull(if (pool.isEmpty()) 0 else Math.floorMod(now.number, pool.size))?.let { shelf.universe(it) },
         brands = cards.filter { it.look != null && it.look.theme == null },
         shelves = shelves.filter { it.second.isNotEmpty() }
     )
@@ -133,13 +141,14 @@ suspend fun composeUniverses(shelf: Shelf, now: LocalDate = today()): UniverseHu
 
 /** Complète un univers avec les titres que la bibliothèque n'a pas. Sans TMDB, il s'affiche avec les seuls titres possédés. */
 suspend fun composeUniverse(key: String, catalog: Catalog, shelf: Shelf): Universe {
-    val universe = shelf.read { universe(key) }
+    val universe = shelf.universe(key)
     val have = universe.items.map { it.key }.toSet()
     val picked = FRANCHISES.firstOrNull { it.id == universe.franchise }?.titles.orEmpty().filter { it !in have }
-    val known = universe.card.collections.mapAsync { id -> orElse(emptyList()) { catalog.collection(id) } }.flatten() +
+    val known = universe.card.collections.mapAsync { id -> orElse(emptyList()) { catalog.collection(id) } }.flatten().map { it.title } +
         picked.mapAsync { orElse(null) { splitKey(it).let { (type, id) -> catalog.details(type, id).title } } }.filterNotNull()
     val dated = known.distinctBy { it.key }.filter { it.date != null }
-    val owned = shelf.owned(dated).map { it.key }.toSet()
+    // Un titre à vous dont la fiche arrive encore reste affiché parmi les absents, au lieu de disparaître un moment.
+    val owned = shelf.read { ownedAmong(dated.map { it.key }, shown = true) }
     val missing = dated.filter { it.key !in owned }.sortedBy { it.date }
     val layout = layoutOf(STORIES[universe.franchise], universe.items, missing)
     if (layout !is UniverseLayout.Chapters) return universe.copy(missing = missing, layout = layout)

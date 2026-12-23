@@ -1,7 +1,5 @@
 package tv.seance.core
 
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -79,7 +77,7 @@ class PlaybackTest {
         assertTrue(clueOf(name, null).length <= 301)
     }
 
-    private fun film(id: Int) = TitleRecord(Title(id, MediaType.MOVIE, "T"), complete = true)
+    private fun film(id: Int, title: String = "T") = TitleRecord(Title(id, MediaType.MOVIE, title), complete = true)
     private fun Store.add(vararg names: Pair<String, Int?>) = saveImport(null, "s", byteArrayOf(1), names.mapIndexed { i, (name, provider) -> ImportedItem(MediaType.MOVIE, "$i", name, providerId = provider) })
     private fun Store.prepare() = pending(99).also { list -> saveClues(list.map { it.id to clueOf(it.name, it.year) }) }.associateBy { it.name }
     private fun Store.match(work: Work, id: Int, manual: Boolean = false) = saveMatches(listOf(work.id to MatchResult(MatchStatus.MATCHED, 1.0, film(id))), manual)
@@ -92,15 +90,18 @@ class PlaybackTest {
         val store = Store(":memory:")
         store.add("Dune (2021)" to null, "Oslo (2020)" to 1, "Oslo (2020) FR" to 2, "Rome (2020)" to null, "Pise" to 3)
         val works = store.prepare()
-        for ((name, id) in listOf("Dune (2021)" to 7, "Oslo (2020)" to 1, "Oslo (2020) FR" to 2, "Pise" to 3)) store.match(works[name]!!, id)
+        store.match(works["Dune (2021)"]!!, 7)
+        // Ceux-ci viennent avec leur identifiant : leur fiche le confirme.
+        store.saveReads(listOf(1 to "Oslo", 2 to "Oslo", 3 to "Pise").map { (id, title) -> Reading(MediaType.MOVIE, id, film(id, title)) })
+        store.saveClues(store.withoutClue(MatchStatus.MATCHED, 99).map { it.id to clueOf(it.name, it.year) })
         store.match(works["Rome (2020)"]!!, 4, manual = true)
         store.add("FR | Dune (2021) 4K" to null, "Dune (1984) FR" to null, "Dune (2021) MULTI" to 8, "Oslo (2020) 4K" to null, "Rome (2020) 4K" to null, "Pise FR" to null)
         val left = store.adoptTwins(store.prepare().values.toList()).map { it.name }.toSet()
-        assertEquals(setOf("Dune (1984) FR", "Dune (2021) MULTI", "Oslo (2020) 4K", "Rome (2020) 4K", "Pise FR"), left)
+        assertEquals(setOf("Dune (1984) FR", "Oslo (2020) 4K", "Rome (2020) 4K", "Pise FR"), left)
         assertEquals(2, store.versions(MediaType.MOVIE, 7).size)
     }
 
-    @Test fun `met à niveau une bibliothèque existante, puis l'efface sans perdre les avis`() {
+    @Test fun `efface la bibliothèque sans perdre les avis`() {
         val file = File.createTempFile("seance", ".db").apply { delete() }
         Store(file.path).run {
             add("Dune (2021)" to null)
@@ -108,19 +109,11 @@ class PlaybackTest {
             setOpinion(MediaType.MOVIE, 7, Opinion(listed = true))
             close()
         }
-        BundledSQLiteDriver().open(file.path).use { db ->
-            db.execSQL("DROP INDEX works_clue")
-            db.execSQL("ALTER TABLE works DROP COLUMN clue")
-            db.execSQL("PRAGMA user_version = 1")
-        }
         val store = Store(file.path)
         assertEquals(1, store.versions(MediaType.MOVIE, 7).size)
-        val old = store.withoutClue(10)
-        assertEquals(listOf("Dune (2021)"), old.map { it.name })
-        store.saveClues(old.map { it.id to clueOf(it.name, it.year) })
         store.add("Dune (2021) 4K" to null)
         assertEquals(emptyList(), store.adoptTwins(store.prepare().values.toList()))
-        assertEquals(listOf(1, 1), store.sourceTitles().map { it.movies })
+        assertEquals(TitleCount(1, 0), store.size())
         store.eraseSources()
         assertEquals(emptyList(), store.sources())
         assertTrue(store.opinionOf(MediaType.MOVIE, 7).listed)

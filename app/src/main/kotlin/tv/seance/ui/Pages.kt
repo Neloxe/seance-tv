@@ -14,6 +14,7 @@ import tv.seance.Loader
 import tv.seance.core.ContinueItem
 import tv.seance.core.GENRES
 import tv.seance.core.Headline
+import tv.seance.core.MatchStatus
 import tv.seance.core.MediaType
 import tv.seance.core.PlayTarget
 import tv.seance.core.Row
@@ -109,15 +110,15 @@ fun TypeScreen(type: MediaType) {
 @Composable
 private fun Empty(loader: Loader<*>, loaded: Boolean) {
     val status by LocalApp.current.library.status.collectAsState()
-    val error = loader.error ?: status?.error?.takeIf { status?.matched == 0 }
+    val error = loader.error ?: status?.error?.takeIf { status?.counts?.get(MatchStatus.MATCHED) == 0 }
     val app = LocalApp.current
     when {
         error != null -> Message(Scenes.broken, "La page n’a pas pu s’afficher", message(error), "Réessayer") {
             app.library.resume()
             loader.reload()
         }
-        status?.activity != null -> Message(Scenes.arriving, "Votre bibliothèque se prépare", "Les premiers titres s’affichent dès qu’ils sont reconnus, dans un instant. ${progress(status!!)}.")
-        loaded -> Message(Scenes.nothing, "Aucun titre reconnu", "Vérifiez les titres à confirmer dans les réglages, ou ajoutez une source.")
+        status?.activity != null -> Message(Scenes.arriving, "Vos films et séries arrivent", "Les premiers s’affichent dans un instant. ${progress(status!!)}.")
+        loaded -> Message(Scenes.nothing, "Rien à montrer pour l’instant", "Aucun titre d’ici n’a été reconnu. Certains sont peut-être à vérifier dans les réglages.")
         else -> Waiting()
     }
 }

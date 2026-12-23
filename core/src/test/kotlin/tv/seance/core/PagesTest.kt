@@ -15,18 +15,20 @@ class PagesTest {
         private fun down(): Nothing = throw SeanceError(Failure.NETWORK)
         override suspend fun check() = down()
         override suspend fun details(type: MediaType, id: Int): Details = down()
-        override suspend fun trending(): List<Title> = down()
-        override suspend fun nowPlaying(): List<Title> = down()
-        override suspend fun discover(filters: Params, pages: Int): List<Title> = down()
-        override suspend fun collection(id: Int): List<Title> = down()
+        override suspend fun trending(): List<TitleRecord> = down()
+        override suspend fun nowPlaying(): List<TitleRecord> = down()
+        override suspend fun discover(filters: Params, pages: Int): List<TitleRecord> = down()
+        override suspend fun collection(id: Int): List<TitleRecord> = down()
         override suspend fun runtime(id: Int): Int? = down()
         override suspend fun season(id: Int, season: Int): Map<Int, EpisodeRecord> = down()
         override suspend fun keyword(name: String): Int? = down()
         override suspend fun leads(type: MediaType, id: Int, role: Role): List<Lead> = down()
-        override suspend fun filmography(personId: Int, role: Role): Pair<List<Title>, Int> = down()
+        override suspend fun filmography(personId: Int, role: Role): Pair<List<TitleRecord>, Int> = down()
     }
 
     private fun film(id: Int, date: String = "2010-01-01") = Title(id, MediaType.MOVIE, "Film $id", "Résumé", backdrop = "/$id.jpg", date = date, rating = 7.5)
+
+    private fun record(id: Int) = film(id).let { TitleRecord(it, it.title, 5000, 1.0, listOf(28)) }
 
     private fun shelf(films: List<Title>): Shelf {
         val store = Store(":memory:")
@@ -46,8 +48,8 @@ class PagesTest {
 
     @Test fun `rien d'absent de la bibliothèque sur l'accueil`() = runBlocking {
         val catalog = object : Down() {
-            override suspend fun trending() = (50..80).map { film(it) }
-            override suspend fun discover(filters: Params, pages: Int) = (40..90).map { film(it) }
+            override suspend fun trending() = (50..80).map { record(it) }
+            override suspend fun discover(filters: Params, pages: Int) = (40..90).map { record(it) }
         }
         val shelf = shelf((1..60).map { film(it) })
         val page = composeHome(catalog, shelf, now)

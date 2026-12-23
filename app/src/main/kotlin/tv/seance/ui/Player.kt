@@ -56,6 +56,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -80,9 +82,10 @@ import tv.seance.core.MediaType
 import tv.seance.core.PlayInfo
 import tv.seance.core.PlayTarget
 import tv.seance.core.SeanceError
+import tv.seance.core.RawTrack
 import tv.seance.core.SourceClient
+import tv.seance.core.nameTracks
 import tv.seance.message
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val HIDE_AFTER = 4500L
@@ -117,23 +120,29 @@ private fun build(app: SeanceApp, context: android.content.Context, original: Bo
         }
 }
 
-private fun language(code: String?): String = when (val name = code?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.FRENCH) }) {
-    null, "", "und", "indéterminée" -> "Langue inconnue"
-    else -> name.replaceFirstChar { it.uppercase() }
-}
-
 private class Track(val label: String, val detail: String, val chosen: Boolean, val override: TrackSelectionOverride)
 
-private fun choices(tracks: Tracks, type: Int): List<Track> = tracks.groups.filter { it.type == type }.flatMap { group ->
-    (0 until group.length).filter { group.isTrackSupported(it, true) }.map { i ->
-        val format = group.getTrackFormat(i)
-        val detail = listOfNotNull(
-            format.label?.takeIf { it.isNotBlank() },
-            if (type != C.TRACK_TYPE_AUDIO) null else when (format.channelCount) { 1 -> "Mono"; 2 -> "Stéréo"; 6 -> "5.1"; 8 -> "7.1"; else -> null },
-            if (format.selectionFlags and C.SELECTION_FLAG_FORCED != 0) "forcés" else null
-        ).joinToString(" · ")
-        Track(language(format.language), detail, group.isTrackSelected(i), TrackSelectionOverride(group.mediaTrackGroup, i))
-    }
+private fun codecOf(format: Format): String? = when (format.sampleMimeType) {
+    MimeTypes.AUDIO_AC3 -> "Dolby Digital"
+    MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "Dolby Digital Plus"
+    MimeTypes.AUDIO_TRUEHD -> "Dolby TrueHD"
+    MimeTypes.AUDIO_DTS -> "DTS"
+    MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS -> "DTS-HD"
+    MimeTypes.AUDIO_AAC -> "AAC"
+    else -> null
+}
+
+private fun choices(tracks: Tracks, type: Int): List<Track> {
+    val found = tracks.groups.filter { it.type == type }.flatMap { group -> (0 until group.length).filter { group.isTrackSupported(it, true) }.map { group to it } }
+    val names = nameTracks(found.map { (group, i) ->
+        val f = group.getTrackFormat(i)
+        fun role(flag: Int) = f.roleFlags and flag != 0
+        RawTrack(
+            f.language, f.label, if (type == C.TRACK_TYPE_AUDIO) f.channelCount.coerceAtLeast(0) else 0, codecOf(f), f.selectionFlags and C.SELECTION_FLAG_FORCED != 0,
+            role(C.ROLE_FLAG_CAPTION) || role(C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND), role(C.ROLE_FLAG_DESCRIBES_VIDEO), role(C.ROLE_FLAG_COMMENTARY)
+        )
+    })
+    return found.zip(names) { (group, i), name -> Track(name.name, name.detail.replaceFirstChar { it.uppercase() }, group.isTrackSelected(i), TrackSelectionOverride(group.mediaTrackGroup, i)) }
 }
 
 @Composable

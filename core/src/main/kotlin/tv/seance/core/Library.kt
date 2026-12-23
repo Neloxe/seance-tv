@@ -1,6 +1,5 @@
 package tv.seance.core
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -11,15 +10,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executors
 
-private const val PARALLEL = 8
-/** Écrits ensemble : une mémoire de télé est lente à chaque validation. */
-private const val BATCH = 40
+private const val BATCH = 200
+/** Une petite bibliothèque est lue en entier : elle tient en quelques secondes, et TMDB la mettrait peu en avant. */
+private const val SMALL = 500
+private const val KEEP_FEEDS = 7 * 86_400_000L
 private const val STATUS_INTERVAL = 700L
 /** Une lecture ne doit pas attendre plus que ça l'état de l'abonnement. */
 private const val ACCOUNT_PATIENCE = 1500L
@@ -28,7 +26,10 @@ private const val QUICK_ADDRESS = 8000L
 /** Le temps pendant lequel le fournisseur peut encore compter une lecture arrêtée. */
 private const val STILL_COUNTED = 60_000L
 
-/** Import, identification en arrière-plan et choix des vidéos. */
+/** Sagas livrées avec l'app : la première ligne dit de quand elles datent. */
+private fun sagas() = Library::class.java.getResourceAsStream("/sagas.txt")!!.bufferedReader()
+
+/** Import, reconnaissance des titres et choix des vidéos. */
 class Library(
     path: String,
     private val scope: CoroutineScope,
@@ -40,7 +41,8 @@ class Library(
     private val uhd: Boolean = false
 ) {
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "bibliothèque") }.asCoroutineDispatcher()
-    val shelf = Shelf(Store(path), dispatcher)
+    val shelf = Shelf({ Store(path) }, dispatcher)
+    private val demand = Demand(shelf, scope, { fetch }) { changes.trySend(Unit) }
     private val streams = Streams(sources)
 
     /** Requêtes d'identification : espacées, sans copie sur le disque. */
@@ -49,7 +51,10 @@ class Library(
     private var imported = 0
     private var importing = false
     private var quiet = false
-    private var matching: Activity? = null
+    /** Une petite bibliothèque est en cours de lecture : le seul travail annoncé. */
+    private var matching = false
+    private var size: TitleCount? = null
+    private var revision = 0
     private var error: Failure? = null
     private var job: Job? = null
     private val changes = Channel<Unit>(Channel.CONFLATED)
@@ -60,11 +65,18 @@ class Library(
     val playing = MutableStateFlow(false)
 
     init {
+        shelf.demand = demand
         changes.trySend(Unit)
         scope.launch {
+            shelf.read {
+                forgetFeeds(System.currentTimeMillis() - KEEP_FEEDS)
+                loadSagas(sagas().use { it.readLine() }) { sagas().lineSequence().drop(1) }
+            }
             for (change in changes) {
+                val revision = revision
                 state.value = shelf.read {
-                    LibraryStatus(if (importing) Activity.IMPORT else matching, imported, error, sources(), counts(), toEnrich(), quiet)
+                    val count = size ?: size().also { size = it }
+                    LibraryStatus(if (importing) Activity.IMPORT else if (matching) Activity.MATCH else null, imported, error, sources(), counts(), count, revision, quiet)
                 }
                 delay(STATUS_INTERVAL)
             }
@@ -100,6 +112,8 @@ class Library(
             }
             if (quiet) refusePartial(id, items)
             shelf.read { saveImport(id, name, seal(input), items) }
+            fillClues(MatchStatus.PENDING)
+            renewed()
         } finally {
             importing = false
             changes.trySend(Unit)
@@ -118,15 +132,24 @@ class Library(
         // Un import en cours écrirait dans une source qui n'existe plus.
         if (importing) throw SeanceError(Failure.BUSY)
         shelf.read { eraseSources() }
+        renewed()
         changes.trySend(Unit)
     }
 
     suspend fun remove(id: Long) {
         shelf.read { removeSource(id) }
+        renewed()
         changes.trySend(Unit)
     }
 
-    /** Reprend l'identification là où elle s'était arrêtée. */
+    /** Vos titres ont changé : les pages sont à recomposer. */
+    private fun renewed() {
+        size = null
+        revision++
+        demand.renewed()
+    }
+
+    /** Reprend la reconnaissance là où elle s'était arrêtée. */
     fun resume() {
         if (job?.isActive == true || fetch == null) return
         job = scope.launch { match() }
@@ -134,80 +157,76 @@ class Library(
 
     private suspend fun match() {
         error = null
-        matching = Activity.MATCH
         changes.trySend(Unit)
         try {
-            // L'identification passe avant la lecture des détails, y compris pour un import arrivé entre-temps.
-            while (true) {
-                playing.first { !it }
-                val fetch = fetch ?: break
-                val works = shelf.read { pending(BATCH) }
-                // Les titres déjà reconnus servent aux nouveaux : leurs indices d'abord.
-                val old = shelf.read { withoutClue(5 * BATCH) }
-                if (old.isNotEmpty()) {
-                    val clues = clues(old)
-                    shelf.read { saveClues(clues) }
-                    continue
-                }
-                if (works.isNotEmpty()) {
-                    matching = Activity.MATCH
-                    val clues = clues(works)
-                    val left = shelf.read {
-                        saveClues(clues)
-                        adoptTwins(works)
-                    }
-                    changes.trySend(Unit)
-                    if (left.isNotEmpty()) drain(left, { it.id to matchWork(fetch, it) }) { saveMatches(it) }
-                    continue
-                }
-                val titles = shelf.read { incomplete(BATCH) }
-                if (titles.isEmpty()) break
-                matching = Activity.ENRICH
-                drain(titles, { (type, id) ->
-                    try {
-                        fetchTitle(fetch, type, id)
-                    } catch (error: SeanceError) {
-                        if (error.failure != Failure.NOT_FOUND) throw error
-                        shelf.read { markComplete(type, id) }
-                        null
-                    }
-                }) { saveTitles(it.filterNotNull()) }
+            shelf.read { link() }
+            if (fillClues(MatchStatus.PENDING)) {
+                shelf.read { outdateFeeds(true) }
+                renewed()
+                changes.trySend(Unit)
             }
+            // Chaque tour repart du plus utile, y compris pour un import arrivé entre-temps.
+            do playing.first { !it } while (fetch != null && step())
         } catch (failure: SeanceError) {
             // Les œuvres restent « à identifier » : la reprise repart d'où l'on s'est arrêté.
             error = failure.failure
         } finally {
-            matching = null
+            if (matching) {
+                matching = false
+                renewed()
+            }
             changes.trySend(Unit)
+        }
+        refreshOutdated()
+        fillClues(MatchStatus.MATCHED)
+    }
+
+    /**
+     * Ce qui ne peut pas attendre d'être affiché, et rien d'autre : les titres que vous suivez, et les identifiants douteux
+     * déjà croisés. Une petite bibliothèque, elle, est lue en entier. Faux quand tout est fait.
+     */
+    private suspend fun step(): Boolean {
+        if (shelf.read { checkKnown(BATCH) }) return true
+        val urgent = shelf.read { Lacking(cherished(), doubted(BATCH)) }
+        if (!urgent.isEmpty) {
+            demand.resolve(urgent)
+            return true
+        }
+        val left = shelf.read { counts() }[MatchStatus.PENDING] ?: 0
+        if (left == 0 || !matching && left > SMALL) return false
+        matching = true
+        changes.trySend(Unit)
+        demand.resolve(shelf.read { Lacking(unread(BATCH), pending(BATCH)) })
+        return true
+    }
+
+    /** Calcule à part ce que chaque nom désigne : trop long pour le faire attendre à l'enregistrement. */
+    private suspend fun fillClues(status: MatchStatus): Boolean {
+        var any = false
+        while (true) {
+            if (status == MatchStatus.MATCHED) playing.first { !it }
+            val works = shelf.read { withoutClue(status, 4 * BATCH) }
+            if (works.isEmpty()) return any
+            val clues = withContext(Dispatchers.Default) { works.chunked(BATCH).mapAsync { part -> part.map { it.id to clueOf(it.name, it.year) } }.flatten() }
+            shelf.read { saveClues(clues) }
+            any = true
         }
     }
 
-    private suspend fun clues(works: List<Work>): List<Pair<Long, String>> = withContext(Dispatchers.Default) { works.map { it.id to clueOf(it.name, it.year) } }
-
-    /** Traite une liste à plusieurs et enregistre ce qui a abouti, même si le reste échoue. */
-    private suspend fun <T, R> drain(items: List<T>, load: suspend (T) -> R, save: Store.(List<R>) -> Unit) {
-        val slots = Semaphore(PARALLEL)
-        var failure: Exception? = null
-        val results = items.mapAsync { item ->
-            slots.withPermit {
-                if (failure != null) return@withPermit null
-                try {
-                    Result.success(load(item))
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    failure = error
-                    null
-                }
-            }
+    /** Listes lues par une version de Séance qui en retenait moins, comme la langue : une nouvelle tentative par ouverture. */
+    private val retried = HashSet<Long>()
+    private suspend fun refreshOutdated() {
+        val source = shelf.read { sources() }.firstOrNull { it.outdated && retried.add(it.id) } ?: return
+        playing.first { !it }
+        // Un import relance la reconnaissance, qui passera à la source suivante.
+        scope.launch {
+            job?.join()
+            runCatching { refresh(source.id, quiet = true) }.onFailure { resume() }
         }
-        shelf.read { save(results.mapNotNull { it?.getOrNull() }) }
-        changes.trySend(Unit)
-        failure?.let { throw it as? SeanceError ?: SeanceError(Failure.UNKNOWN, it) }
     }
 
     suspend fun search(type: MediaType, query: String): List<Title> =
-        toList(requireFetch()("/search/${type.id}", mapOf("query" to query, "language" to LANGUAGE, "include_adult" to false)).objects("results"), type)
+        toList(requireFetch()("/search/${type.id}", mapOf("query" to query, "language" to LANGUAGE, "include_adult" to false)).objects("results"), type).map { it.title }
 
     private fun requireFetch(): FetchJson = fetch ?: throw SeanceError(Failure.INVALID_KEY)
 
@@ -219,11 +238,13 @@ class Library(
         changes.trySend(Unit)
     }
 
+    suspend fun versions(type: MediaType, id: Int): List<Version> = demand.versions(type, id)
+
     private class Chosen(val version: String, val input: SourceInput, val ref: String)
 
     private suspend fun choose(type: MediaType, id: Int, wanted: String?, original: Boolean): Chosen {
-        val versions = shelf.read { versions(type, id) }
-        val version = wanted?.takeIf { w -> versions.any { it.key == w } } ?: shelf.read { lastVersion(type, id) } ?: preferred(versions, original, uhd)?.key
+        val known = shelf.read { versions(type, id).map { it.key } to lastVersion(type, id) }
+        val version = wanted?.takeIf { it in known.first } ?: known.second ?: preferred(versions(type, id), original, uhd)?.key
             ?: throw SeanceError(Failure.STREAM_MISSING)
         val input = unseal(sealed(version.substringBefore('/').toLong()))
         return Chosen(version, input, version.substringAfter('/'))
@@ -231,7 +252,7 @@ class Library(
 
     suspend fun episodes(id: Int, wanted: String? = null, original: Boolean = false): EpisodeList {
         val chosen = choose(MediaType.TV, id, wanted, original).version
-        val candidates = candidatesFor(shelf.read { versions(MediaType.TV, id) }, chosen)
+        val candidates = candidatesFor(demand.versions(MediaType.TV, id, wait = false), chosen)
         // Une source en panne laisse répondre une autre : la liste des épisodes est la même.
         val (version, list) = firstWorking(if (wanted == chosen) candidates else health.order(candidates), { Room(0) }) { choice, last ->
             try {
@@ -300,8 +321,8 @@ class Library(
         released()
         val (type, id, season, episode) = target
         failed?.let { (version, failure) -> health.failed(version, failure) }
-        val versions = shelf.read { versions(type, id) }
         val chosen = choose(type, id, wanted, original).version
+        val versions = demand.versions(type, id, wait = false)
         val candidates = candidatesFor(versions, chosen)
         val rooms = HashMap<Long, Room>()
         val (version, url) = firstWorking(
@@ -340,5 +361,5 @@ class Library(
         }
     }
 
-    suspend fun close() = withContext(dispatcher) { shelf.store.close() }
+    suspend fun close() = withContext(dispatcher) { shelf.read { close() } }
 }

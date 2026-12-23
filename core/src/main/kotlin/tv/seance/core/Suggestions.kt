@@ -13,14 +13,27 @@ import java.time.ZoneId
 import kotlin.math.sqrt
 
 /** Les titres possédés. Toutes les pages en partent : TMDB ne fait que les classer et les illustrer. */
-class Shelf(val store: Store, private val dispatcher: CoroutineDispatcher) {
+class Shelf(open: () -> Store, private val dispatcher: CoroutineDispatcher) {
+    constructor(store: Store, dispatcher: CoroutineDispatcher) : this({ store }, dispatcher)
+
+    /** Ouvert sur son propre fil : mettre à niveau une grande bibliothèque prend quelques secondes. */
+    private val store by lazy(open)
+    /** null : on se contente de ce qui est déjà enregistré. */
+    var demand: Demand? = null
+
     /** Toutes les lectures et écritures passent par le même fil. */
     suspend fun <T> read(action: Store.() -> T): T = withContext(dispatcher) { store.action() }
 
-    suspend fun owned(titles: List<Title>): List<Title> {
-        val keys = read { ownedAmong(titles.map { it.key }) }
-        return titles.filter { it.key in keys }
+    /** Le cœur de Séance : TMDB propose, et vos sources disent ce que vous pouvez regarder. */
+    suspend fun owned(records: List<TitleRecord>): List<Title> {
+        val keys = demand?.recognize(records) ?: read { recognize(records) }
+        return records.map { it.title }.filter { it.key in keys }
     }
+
+    suspend fun browse(q: Browse): BrowseResult = demand?.browse(q) ?: read { browse(q) }
+    suspend fun pick(p: Pick): List<Title> = demand?.pick(p) ?: read { pick(p) }
+    suspend fun recentlyAdded(limit: Int): List<Title> = demand?.recentlyAdded(limit) ?: read { recentlyAdded(limit) }
+    suspend fun universe(key: String): Universe = demand?.universe(key) ?: read { universe(key) }
 }
 
 /** En dessous, une rangée paraît cassée : on la masque. */
@@ -122,9 +135,9 @@ suspend fun composeSuggestions(
             lasting(shuffle(shelf.owned(catalog.discover(filters, 6)), day), SHORT, ROW_SIZE + 6, catalog)
         }
     }
-    val moodOf = later { shelf.read { pick(mood.pick.copy(minVotes = 200)) } }
-    val gems = later { shelf.read { pick(Pick(minRating = 7.2, minVotes = 40, maxVotes = 1200, sort = Sort.RATING, limit = 120)) } }
-    val ofDecade = later { shelf.read { pick(Pick(from = "$decade-01-01", to = "${decade + 9}-12-31", minVotes = 200)) } }
+    val moodOf = later { shelf.pick(mood.pick.copy(minVotes = 200)) }
+    val gems = later { shelf.pick(Pick(minRating = 7.2, minVotes = 40, maxVotes = 1200, sort = Sort.RATING, limit = 120)) }
+    val ofDecade = later { shelf.pick(Pick(from = "$decade-01-01", to = "${decade + 9}-12-31", minVotes = 200)) }
 
     val seeds = shuffle(bestFilms(shelf), day)
     val director = later { attempts.of(null) { portrait(Role.DIRECTOR, seeds.take(PORTRAIT_SEEDS), day, catalog, shelf) } }
@@ -161,7 +174,7 @@ private suspend fun lasting(films: List<Title>, max: Int, count: Int, catalog: C
 }
 
 /** Films bien notés et connus, d'où partent les rétrospectives. */
-suspend fun bestFilms(shelf: Shelf): List<Title> = shelf.read { pick(Pick(minVotes = 1000, sort = Sort.RATING, limit = 150)) }
+suspend fun bestFilms(shelf: Shelf): List<Title> = shelf.pick(Pick(minVotes = 1000, sort = Sort.RATING, limit = 150))
 
 /**
  * Compare les réalisateurs ou acteurs de quelques films possédés, et garde l'un des plus présents :
@@ -186,6 +199,6 @@ suspend fun similarTo(title: Title, catalog: Catalog, shelf: Shelf): List<Title>
 private suspend fun almostComplete(universes: List<UniverseCard>, day: Int, now: LocalDate, catalog: Catalog, shelf: Shelf): List<UniverseCard> =
     shuffle(universes.filter { it.collections.size in 1..2 }, day).take(SAGA_CANDIDATES).mapAsync { universe ->
         // Films déjà sortis, possédés ou non.
-        val films = universe.collections.mapAsync { catalog.collection(it) }.flatten().filter { it.date != null && it.date <= now.toString() }
+        val films = universe.collections.mapAsync { catalog.collection(it) }.flatten().filter { r -> r.title.date?.let { it <= now.toString() } == true }
         universe.copy(films = shelf.owned(films).size to films.size)
     }.filter { (it.films!!.first > 0) && it.films.second - it.films.first in 1..MAX_MISSING }

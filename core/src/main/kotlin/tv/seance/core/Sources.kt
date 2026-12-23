@@ -6,7 +6,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.DecodeSequenceMode
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeToSequence
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -25,7 +27,8 @@ data class ImportedItem(
     val ref: String,
     val name: String, val year: Int? = null, val providerId: Int? = null,
     /** Date d'ajout annoncée par le fournisseur, en millisecondes. */
-    val added: Long? = null
+    val added: Long? = null,
+    val language: String? = null, val category: String? = null
 )
 
 private const val MB = 1L shl 20
@@ -35,11 +38,15 @@ private const val MAX_DETAILS = 20 * MB
 private const val MAX_ITEMS = 400_000
 /** Aucun vrai titre n'est aussi long, et le nettoyage des noms ralentit très vite avec leur longueur. */
 private const val NAME = 300
+private const val CATEGORY = 80
+/** Sans elles, on lit quand même. */
+private const val CATEGORIES_PATIENCE = 20_000L
 
 private val VIDEO_FILE = Regex("(?i)\\.(?:mp4|mkv|avi|mov|m4v|wmv|mpe?g|flv|webm)(?:$|\\?)")
 private val HAS_SCHEME = Regex("(?i)^[a-z]+://.*")
 private val EXTINF = Regex("(?i)^#EXTINF:\\s*-?[\\d.]*(?:\\s+[\\w\\-]+=\"[^\"]*\")*\\s*,?")
 private val TVG_NAME = Regex("(?i)tvg-name=\"([^\"]*)\"")
+private val GROUP_TITLE = Regex("(?i)group-title=\"([^\"]*)\"")
 private val YEAR_START = Regex("^(?:19|20)\\d{2}")
 
 fun httpUrl(value: String): HttpUrl {
@@ -57,30 +64,55 @@ fun classify(name: String, url: String): MediaType? = when {
     else -> null
 }
 
-/** Couples nom et adresse, dans l'ordre du fichier. */
-fun m3uEntries(lines: Sequence<String>): Sequence<Pair<String, String>> = sequence {
+/** `group` : l'équivalent d'une catégorie. */
+data class M3uEntry(val name: String, val url: String, val group: String? = null)
+
+/** Noms, adresses et groupes, dans l'ordre du fichier. */
+fun m3uEntries(lines: Sequence<String>): Sequence<M3uEntry> = sequence {
     var name = ""
+    var group: String? = null
     var first = true
     for (raw in lines) {
         val line = raw.removePrefix("\uFEFF").trim()
         if (line.isEmpty()) continue
         if (first && !line.startsWith("#EXT", ignoreCase = true)) throw SeanceError(Failure.SOURCE_INVALID)
         first = false
-        if (line.startsWith("#EXTINF:", ignoreCase = true)) name = parseExtinf(line)
+        if (line.startsWith("#EXTINF:", ignoreCase = true)) {
+            name = parseExtinf(line)
+            group = GROUP_TITLE.find(line)?.groupValues?.get(1)
+        } else if (line.startsWith("#EXTGRP:", ignoreCase = true)) group = group ?: line.substring(8)
         else if (!line.startsWith("#") && name.isNotEmpty()) {
-            yield(name.take(NAME) to line)
+            yield(M3uEntry(name.take(NAME), line, group?.trim()?.take(CATEGORY)?.ifEmpty { null }))
             name = ""
+            group = null
         }
     }
 }
 
+/** Même nom en deux langues : la langue complète la référence, sans quoi on ne saurait plus laquelle lire. */
+private const val SPLIT = '\u001f'
+private fun labelOf(entry: M3uEntry, type: MediaType): String = if (type == MediaType.TV) seriesName(entry.name) else entry.name
+/** Langue que le nom retenu ne dit pas : elle est dans le groupe, ou après le numéro d'épisode. */
+private fun extraLanguage(entry: M3uEntry, label: String): String? =
+    if (languageOfName(label) != null) null else languageOfName(entry.name) ?: entry.group?.let(::languageIn)
+
+/** 2 : c'est l'élément cherché. 1 : même nom dans une autre langue, utile seulement si la référence n'en dit aucune. */
+fun matchesRef(entry: M3uEntry, type: MediaType, ref: String): Int {
+    val language = ref.substringAfter(SPLIT, "").ifEmpty { null }
+    val label = labelOf(entry, type)
+    if (label != ref.substringBefore(SPLIT) || classify(entry.name, entry.url) != type) return 0
+    return if (extraLanguage(entry, label) == language) 2 else if (language != null) 0 else 1
+}
+
 fun parseM3u(lines: Sequence<String>, onCount: (Int) -> Unit = {}): List<ImportedItem> {
     val items = LinkedHashMap<String, ImportedItem>()
-    for ((name, url) in m3uEntries(lines)) {
-        val type = classify(name, url) ?: continue
+    for (entry in m3uEntries(lines)) {
+        val type = classify(entry.name, entry.url) ?: continue
         // Les épisodes d'une même série ne forment qu'une entrée.
-        val label = if (type == MediaType.TV) seriesName(name) else name
-        if (items.putIfAbsent("$type:$label", ImportedItem(type, label, label)) == null) {
+        val label = labelOf(entry, type)
+        val extra = extraLanguage(entry, label)
+        val ref = if (extra != null) "$label$SPLIT$extra" else label
+        if (items.putIfAbsent("$type:$ref", ImportedItem(type, ref, label, language = extra ?: languageOfName(label), category = entry.group)) == null) {
             if (items.size > MAX_ITEMS) throw SeanceError(Failure.SOURCE_TOO_BIG)
             if (items.size % 500 == 0) onCount(items.size)
         }
@@ -170,6 +202,17 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
         }
     }
 
+    private suspend fun categories(input: SourceInput.Xtream, action: String): Map<String, String> = orElse(emptyMap()) {
+        withTimeoutOrNull(CATEGORIES_PATIENCE) {
+            buildMap {
+                each(input, action) { row ->
+                    val id = row.text("category_id")
+                    row.filled("category_name")?.let { if (id != null) put(id, it.trim().take(CATEGORY)) }
+                }
+            }
+        } ?: emptyMap()
+    }
+
     fun file(input: SourceInput.Xtream, kind: String, id: String, extension: String): String {
         val encode = { text: String -> URLEncoder.encode(text, "UTF-8").replace("+", "%20") }
         return "${root(input)}/$kind/${encode(input.username)}/${encode(input.password)}/${encode(id)}.$extension"
@@ -205,7 +248,7 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
             is SourceInput.Xtream -> {
                 check(input)
                 ArrayList<ImportedItem>().also { found ->
-                    val collect = { type: MediaType, idField: String ->
+                    val collect = { type: MediaType, idField: String, categories: Map<String, String> ->
                         { row: JsonObject ->
                             val name = (row.filled("name") ?: row.filled("title"))?.take(NAME)?.trim()
                             val id = row.filled(idField)
@@ -214,13 +257,18 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
                                     .firstNotNullOfOrNull { key -> row.text(key)?.let { YEAR_START.find(it)?.value?.toInt() } }
                                 val added = positive(row.number("added") ?: row.number("last_modified"))
                                 if (found.size >= MAX_ITEMS) throw SeanceError(Failure.SOURCE_TOO_BIG)
-                                found += ImportedItem(type, id, name, year, positive(row.number("tmdb") ?: row.number("tmdb_id")), added?.let { it * 1000L })
+                                val own = (listOfNotNull(row.text("category_id")) + (row["category_ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content })
+                                    .mapNotNull { categories[it] }
+                                // Un titre peut être rangé aussi dans « Nouveautés » : on retient la catégorie qui dit la langue.
+                                val category = own.firstOrNull { languageIn(it) != null } ?: own.firstOrNull()
+                                found += ImportedItem(type, id, name, year, positive(row.number("tmdb") ?: row.number("tmdb_id")), added?.let { it * 1000L },
+                                    languageOfName(name) ?: category?.let(::languageIn), category)
                                 if (found.size % 250 == 0) onCount(found.size)
                             }
                         }
                     }
-                    each(input, "get_vod_streams", collect(MediaType.MOVIE, "stream_id"))
-                    each(input, "get_series", collect(MediaType.TV, "series_id"))
+                    each(input, "get_vod_streams", collect(MediaType.MOVIE, "stream_id", categories(input, "get_vod_categories")))
+                    each(input, "get_series", collect(MediaType.TV, "series_id", categories(input, "get_series_categories")))
                 }
             }
         }
