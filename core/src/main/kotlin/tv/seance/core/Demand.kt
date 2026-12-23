@@ -293,7 +293,12 @@ class Demand(private val shelf: Shelf, private val scope: CoroutineScope, privat
      */
     suspend fun survey(edition: String, films: () -> Sequence<SagaFilm>, idle: suspend () -> Unit) {
         val key = "univers/${FRANCHISES.size}/${FRANCHISES.sumOf { it.titles.size }}/$edition"
-        val before = shelf.read { linked }
+        var before = shelf.read { linked }
+        suspend fun report() {
+            val now = shelf.read { linked }
+            if (now != before) grown()
+            before = now
+        }
         try {
             again@ while (fetch() != null) {
                 val last = shelf.read { nameless() }
@@ -306,6 +311,8 @@ class Demand(private val shelf: Shelf, private val scope: CoroutineScope, privat
                     idle()
                     if (!shelf.read { (generation == this.generation).also { if (it) linkFilms(part) } }) continue@again
                 }
+                // Déjà trouvés sur place : ils n'attendent pas la suite.
+                report()
                 while (state.page < FRANCHISES.size) {
                     idle()
                     val franchise = FRANCHISES[state.page]
@@ -320,7 +327,7 @@ class Demand(private val shelf: Shelf, private val scope: CoroutineScope, privat
         } catch (_: SeanceError) {
             // Personne n'attend ce travail : il reprendra d'ici à la prochaine ouverture.
         } finally {
-            withContext(NonCancellable) { if (shelf.read { linked } != before) grown() }
+            withContext(NonCancellable) { report() }
         }
     }
 
