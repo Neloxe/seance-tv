@@ -1,6 +1,6 @@
 # Séance pour Android TV
 
-Le code de l'app télé. La présentation, l'installation et les téléchargements sont dans [seance-versions](https://github.com/Neloxe/seance-versions). L'app Mac est dans [seance-desktop](https://github.com/Neloxe/seance-desktop).
+Le code de l'app télé. La présentation, l'installation et les téléchargements sont dans [seance-versions](https://github.com/Neloxe/seance-versions).
 
 Séance pour Android TV est écrite en Kotlin, avec Jetpack Compose et Media3.
 
@@ -35,4 +35,4 @@ La clé de signature n'est pas dans le dépôt. La perdre obligerait à réinsta
 
 ## Licence
 
-[GPL v3](LICENSE). Les bibliothèques et polices utilisées sont listées dans [LICENCES-TIERCES.md](LICENCES-TIERCES.md).
+[GPL v3](LICENSE) : vous pouvez utiliser, modifier et partager Séance, à condition de partager aussi vos modifications sous la même licence. Les bibliothèques et polices utilisées sont listées dans [LICENCES-TIERCES.md](LICENCES-TIERCES.md).
