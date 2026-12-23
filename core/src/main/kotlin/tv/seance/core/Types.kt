@@ -12,7 +12,7 @@ enum class MediaType(val id: String) {
 
 enum class Failure {
     INVALID_KEY, NETWORK, RATE_LIMIT, NOT_FOUND, UNKNOWN,
-    SOURCE_AUTH, SOURCE_UNREACHABLE, SOURCE_INVALID, SOURCE_EMPTY, SOURCE_PARTIAL, SOURCE_TOO_BIG, BUSY,
+    SOURCE_AUTH, SOURCE_UNREACHABLE, SOURCE_ADDRESS, SOURCE_UNSAFE, SOURCE_REFUSING, SOURCE_INVALID, SOURCE_EMPTY, SOURCE_PARTIAL, SOURCE_TOO_BIG, BUSY,
     STREAM_MISSING, STREAM_REFUSED, STREAM_LIMIT, STREAM_FAILED, ACCOUNT_EXPIRED,
     HOME_OFFLINE, HOME_OUTDATED, HOME_WAIT, HOME_EMAIL, HOME_CODE, HOME_EXPIRED, HOME_REMOVED, HOME_FULL, HOME_UNINVITED
 }
@@ -205,8 +205,8 @@ data class LibraryStatus(
     val size: TitleCount = TitleCount(),
     /** Change quand les pages sont à recomposer. */
     val revision: Int = 0,
-    /** Actualisation que personne n'a demandée : rien à annoncer. */
-    val quiet: Boolean = false
+    /** Source en cours de lecture ; null si elle est nouvelle. */
+    val reading: Long? = null
 ) {
     val total: Int get() = counts.values.sum()
     val pending: Int get() = counts[MatchStatus.PENDING] ?: 0

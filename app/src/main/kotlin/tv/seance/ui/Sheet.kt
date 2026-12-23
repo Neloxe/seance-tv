@@ -1,6 +1,12 @@
 package tv.seance.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -39,11 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -271,7 +282,7 @@ internal fun StateMark(mark: Mark, modifier: Modifier = Modifier, lit: Boolean =
 
 /** Ligne d'un volet. */
 @Composable
-fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: Boolean = false, icon: Icon? = null, initial: Boolean = false, mark: Mark? = null, lines: Int = 2) =
+fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: Boolean = false, icon: Icon? = null, initial: Boolean = false, mark: Mark? = null, lines: Int = 2, busy: Boolean = false) =
     Tile(onClick, Modifier.fillMaxWidth().padding(vertical = 4.dp), corner = 10.dp, ring = Color.Transparent, initial = initial) { focused ->
         val front = if (focused) Night else Ink
         Row(Modifier.fillMaxWidth().background(if (focused) Ink else Color.Transparent, RoundedCornerShape(10.dp)).padding(14.dp, 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -281,9 +292,23 @@ fun Choice(label: String, onClick: () -> Unit, detail: String? = null, chosen: B
                 detail?.let { T(it, Type.small, color = if (focused) Line else Muted, lines = lines) }
                 mark?.let { StateMark(it, Modifier.padding(top = 3.dp), focused) }
             }
-            if (chosen) Glyph(Icon.CHECK, 18.dp, if (focused) Night else LocalSkin.current.accent)
+            if (busy) Ring(18.dp, if (focused) Night else LocalSkin.current.accent)
+            else if (chosen) Glyph(Icon.CHECK, 18.dp, if (focused) Night else LocalSkin.current.accent)
         }
     }
+
+/** Petit cercle qui tourne tant qu'un travail est en cours. */
+@Composable
+internal fun Ring(size: Dp, color: Color) {
+    val angle by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
+    Canvas(Modifier.size(size)) {
+        val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        val inset = line.width / 2
+        val area = Size(this.size.width - line.width, this.size.height - line.width)
+        drawArc(color.copy(alpha = 0.22f), 0f, 360f, false, Offset(inset, inset), area, style = line)
+        drawArc(color, angle, 90f, false, Offset(inset, inset), area, style = line)
+    }
+}
 
 @Composable
 private fun VersionPanel(title: Title, versions: List<Version>, current: String?, onClose: () -> Unit, onChoose: (String) -> Unit) {

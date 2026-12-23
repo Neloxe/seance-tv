@@ -15,13 +15,20 @@ import kotlinx.serialization.json.decodeToSequence
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
+import java.net.ConnectException
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 
 data class ImportedItem(
     val type: MediaType,
@@ -42,6 +49,7 @@ private const val MAX_ITEMS = 400_000
 private const val NAME = 300
 private const val CATEGORY = 80
 /** Espaces, retours à la ligne, et les trois octets de la marque UTF-8. */
+private const val BOM = "\uFEFF"
 private val BLANK = setOf(0x20, 0x09, 0x0A, 0x0D, 0xEF, 0xBB, 0xBF)
 /** Avant de redemander une liste arrivée coupée. */
 private const val AGAIN = 2000L
@@ -166,17 +174,45 @@ fun readAccount(info: JsonObject, now: Long = System.currentTimeMillis()): Accou
 
 /** Accès à la source de l'utilisateur. Les erreurs ne citent jamais l'adresse : elle contient souvent les identifiants. */
 class SourceClient(base: OkHttpClient = OkHttpClient()) {
-    private val http = base.newBuilder().cache(null).readTimeout(120, TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS).build()
+    // HTTP/1.1 comme le Mac : bien des serveurs coupent les longues listes en HTTP/2.
+    private val http = base.newBuilder().cache(null).protocols(listOf(Protocol.HTTP_1_1)).readTimeout(120, TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS).build()
+
+    /** Nom sous lequel chaque serveur nous répond, une fois trouvé. */
+    private val names = ConcurrentHashMap<String, String>()
+
+    /** Certains fournisseurs n'acceptent que les lecteurs connus, d'autres les refusent : un refus se retente sous l'autre nom, celui du Mac. */
+    private fun open(url: HttpUrl): Response {
+        fun ask(name: String) = http.newCall(Request.Builder().url(url).header("User-Agent", name).header("Accept", "*/*").header("Accept-Language", "*").build()).execute()
+        val usual = names[url.host] ?: USER_AGENT
+        val other = if (usual == USER_AGENT) PLAIN_AGENT else USER_AGENT
+        val first = runCatching { ask(usual) }
+        val trouble = first.exceptionOrNull()
+        if (first.getOrNull()?.isSuccessful == true) return first.getOrThrow()
+        // Introuvable, muet ou non sûr : un autre nom n'y changerait rien.
+        if (trouble != null && (trouble !is IOException || trouble is UnknownHostException || trouble is InterruptedIOException || trouble is ConnectException || trouble is SSLException)) throw trouble
+        val second = runCatching { ask(other) }.getOrNull()
+        if (second?.isSuccessful == true) {
+            first.getOrNull()?.close()
+            names[url.host] = other
+            return second
+        }
+        second?.close()
+        return first.getOrThrow()
+    }
 
     private suspend fun <T> read(url: HttpUrl, limit: Long, action: (InputStream) -> T): T = withContext(Dispatchers.IO) {
         try {
-            http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+            open(url).use { response ->
                 if (response.code == 401 || response.code == 403) throw SeanceError(Failure.SOURCE_AUTH)
-                if (!response.isSuccessful) throw SeanceError(Failure.SOURCE_UNREACHABLE)
+                if (!response.isSuccessful) throw SeanceError(Failure.SOURCE_REFUSING)
                 action(Capped(response.body!!.byteStream(), limit))
             }
         } catch (error: IOException) {
-            throw SeanceError(Failure.SOURCE_UNREACHABLE)
+            throw SeanceError(when (error) {
+                is UnknownHostException -> Failure.SOURCE_ADDRESS
+                is SSLException -> Failure.SOURCE_UNSAFE
+                else -> Failure.SOURCE_UNREACHABLE
+            })
         }
     }
 
@@ -195,7 +231,7 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
 
     suspend fun call(input: SourceInput.Xtream, vararg params: Pair<String, String>): JsonObject? = read(api(input, *params), MAX_DETAILS) { stream ->
         val text = stream.bufferedReader().readText()
-        runCatching { json.parseToJsonElement(text) }.getOrElse { throw SeanceError(Failure.SOURCE_INVALID) }.obj
+        runCatching { json.parseToJsonElement(text.removePrefix(BOM)) }.getOrElse { throw SeanceError(Failure.SOURCE_INVALID) }.obj
     }
 
     /** Un catalogue pèse plusieurs dizaines de Mo : on le lit élément par élément. Une liste coupée n'est jamais prise pour une liste entière. */
@@ -254,11 +290,11 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
             val answer = withTimeoutOrNull(patience) {
                 try {
                     runInterruptible(Dispatchers.IO) {
-                        http.newCall(Request.Builder().url(api(input)).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+                        open(api(input)).use { response ->
                             when {
                                 response.code == 401 || response.code == 403 -> Checkup(Account(null, null, null, AccountState.REFUSED))
                                 !response.isSuccessful -> null
-                                else -> Checkup(runCatching { json.parseToJsonElement(Capped(response.body!!.byteStream(), MB).bufferedReader().readText()).obj }.getOrNull()?.child("user_info")?.let { readAccount(it) })
+                                else -> Checkup(runCatching { json.parseToJsonElement(Capped(response.body!!.byteStream(), MB).bufferedReader().readText().removePrefix(BOM)).obj }.getOrNull()?.child("user_info")?.let { readAccount(it) })
                             }
                         }
                     }
@@ -271,8 +307,8 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
         return Checkup(null, down = true)
     }
 
-    private fun quick(url: HttpUrl): JsonObject? = http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
-        runCatching { json.parseToJsonElement(Capped(response.body!!.byteStream(), MB).bufferedReader().readText()).obj }.getOrNull()
+    private fun quick(url: HttpUrl): JsonObject? = open(url).use { response ->
+        runCatching { json.parseToJsonElement(Capped(response.body!!.byteStream(), MB).bufferedReader().readText().removePrefix(BOM)).obj }.getOrNull()
     }
 
     /** Vérifie les identifiants sans rien importer. */
@@ -335,5 +371,7 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
     companion object {
         /** Certains fournisseurs refusent les lecteurs qu'ils ne connaissent pas. */
         const val USER_AGENT = "VLC/3.0.21 LibVLC/3.0.21"
+        /** Celui que le Mac présente pour lire les listes. */
+        private const val PLAIN_AGENT = "node"
     }
 }

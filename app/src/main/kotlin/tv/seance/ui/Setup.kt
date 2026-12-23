@@ -1,6 +1,7 @@
 package tv.seance.ui
 
 import androidx.compose.ui.graphics.Color
+import tv.seance.core.Activity
 import tv.seance.core.Failure
 import tv.seance.core.noticeOf
 import tv.seance.core.Trouble
@@ -229,7 +230,8 @@ fun SettingsScreen() {
     var sizes by remember { mutableStateOf(emptyMap<Long, TitleCount>()) }
     LaunchedEffect(s.revision, s.sources.size) { sizes = app.library.shelf.read { s.sources.associate { it.id to size(listOf(it.id)) } } }
     var checkups by remember { mutableStateOf(emptyMap<Long, Checkup>()) }
-    LaunchedEffect(s.sources.map { it.id to it.importedAt }) {
+    // Relu aussi après un échec : la source ne répond peut-être plus.
+    LaunchedEffect(s.sources.map { it.id to it.importedAt }, state.outcomes.filterValues { it != null }) {
         // Sans connexion, on n'accuse pas les fournisseurs.
         if (!online(app)) return@LaunchedEffect
         s.sources.forEach { source -> launch { runCatching { app.library.checkup(source.id) }.getOrNull()?.let { checkups = checkups + (source.id to it) } } }
@@ -264,8 +266,9 @@ fun SettingsScreen() {
                     if (given.isNotEmpty()) Choice(formatSize(s.size), { asking = Ask.ORIGINS }, "Relus tous les jours. OK pour voir le détail.", icon = Icon.LAYERS, mark = if (down) Mark("Certains titres risquent de ne pas se lancer", false) else null)
                     own.forEachIndexed { i, source ->
                         val count = formatSize(sizes[source.id] ?: TitleCount(source.movies, source.series))
-                        Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count${if (source.id in home.managed) ", dans tout le foyer" else ""}\nMise à jour le ${formatMoment(source.importedAt)}", icon = Icon.LAYERS, initial = i == 0 && !due && !toSolve && !app.foyer.enabled,
-                            mark = notice(source)?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
+                        val sync = syncOf(source, s)
+                        Choice(source.name, { chosen = source; asking = Ask.SOURCE }, "$count${if (source.id in home.managed) ", dans tout le foyer" else ""}\n${sync.line}", sync.done, icon = Icon.LAYERS, busy = sync.busy, initial = i == 0 && !due && !toSolve && !app.foyer.enabled,
+                            mark = sync.mark ?: notice(source)?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
                     }
                     // Une source du foyer absente d'ici explique des titres en moins.
                     if (home.admin) home.failed.filter { it.missing }.forEach { (name, failure) ->
@@ -274,7 +277,7 @@ fun SettingsScreen() {
                     Choice("Ajouter une source", { state.push(Layer.Connect(true)) }, if (home.admin) "Tous les appareils du foyer la recevront" else if (home.state == HomeState.ON) "Pour cette télé seulement" else null, icon = Icon.PLUS)
                     val review = (s.counts[MatchStatus.REVIEW] ?: 0) + (s.counts[MatchStatus.NONE] ?: 0)
                     if (review > 0) Choice("Titres à vérifier", { state.push(Layer.Review()) }, "${plural(review, "titre")} dont l’affiche reste à confirmer", icon = Icon.SEARCH)
-                    if (s.activity != null || s.sources.size > 1 && given.isEmpty()) T(s.activity?.let { progress(s) } ?: "En tout, ${formatSize(s.size)}", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
+                    if (s.sources.size > 1 && given.isEmpty()) T("En tout, ${formatSize(s.size)}", Type.small, Modifier.padding(start = 14.dp, top = 6.dp), Muted)
                 }
             }
             item {
@@ -312,13 +315,32 @@ fun SettingsScreen() {
             val close = { asking = null }
             if (asking == Ask.ERASE) ErasePanel(s, home, close)
             else if (asking == Ask.AUDIO) AudioPanel(close)
-            else if (asking == Ask.ORIGINS) OriginsPanel(s.sources.filter { it.id in home.managed }, sizes, checkups, home, close)
-            else chosen?.let { SourcePanel(it, home, close) }
+            else if (asking == Ask.ORIGINS) OriginsPanel(s, s.sources.filter { it.id in home.managed }, sizes, checkups, home, close)
+            else chosen?.let { SourcePanel(s, s.sources.firstOrNull { now -> now.id == it.id } ?: it, sizes[it.id] ?: TitleCount(it.movies, it.series), home, close) }
         }
     }
 }
 
 private fun imageCache(app: tv.seance.SeanceApp) = coil3.SingletonImageLoader.get(app).diskCache
+
+/** Où en est l'actualisation d'une source. */
+private class Sync(val busy: Boolean, val done: Boolean, val line: String, val mark: Mark?)
+
+@Composable
+private fun syncOf(source: SourceInfo, s: LibraryStatus): Sync {
+    val state = LocalApp.current.state
+    val importing = s.activity == Activity.IMPORT
+    val reading = importing && s.reading == source.id
+    val failure = state.outcomes[source.id]
+    val busy = reading || source.id in state.asked
+    return Sync(busy, !busy && source.id in state.outcomes && failure == null, when {
+        reading && s.imported > 0 -> "Actualisation : ${formatCount(s.imported)} titres lus"
+        busy && importing && !reading -> "En attente, une autre source est en cours…"
+        busy -> "Actualisation…"
+        failure != null -> failure
+        else -> "Mise à jour le ${formatMoment(source.importedAt)}"
+    }, if (!busy && failure != null) Mark("Actualisation échouée", false) else null)
+}
 
 private fun describe(notice: Notice, source: SourceInfo, account: Account?): String = when (notice.trouble) {
     Trouble.SOON -> "Expire ${when (notice.days) { 0 -> "aujourd’hui"; 1 -> "demain"; else -> "dans ${notice.days} jours" }}"
@@ -344,24 +366,36 @@ private fun AudioPanel(close: () -> Unit) = SidePanel("Langue du son", close) {
 
 /** D'où viennent les titres, pour un membre : il consulte et actualise, sans rien pouvoir retirer. */
 @Composable
-private fun OriginsPanel(sources: List<SourceInfo>, sizes: Map<Long, TitleCount>, checkups: Map<Long, Checkup>, home: HomeStatus, close: () -> Unit) {
+private fun OriginsPanel(s: LibraryStatus, sources: List<SourceInfo>, sizes: Map<Long, TitleCount>, checkups: Map<Long, Checkup>, home: HomeStatus, close: () -> Unit) {
     val app = LocalApp.current
     val state = app.state
+    val scope = rememberCoroutineScope()
+    var fetching by remember { mutableStateOf(false) }
     SidePanel("Films et séries", close) {
         LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
             itemsIndexed(sources, { _, it -> it.id }) { i, source ->
+                val sync = syncOf(source, s)
                 val account = checkups[source.id]?.account?.takeIf { it.state == AccountState.ACTIVE }
                 val facts = listOfNotNull(
                     formatSize(sizes[source.id] ?: TitleCount(source.movies, source.series)),
                     account?.expires?.let { "Valable jusqu’au ${formatDay(it)}" },
                     account?.max?.let { max -> account.active?.let { "Lectures en cours : $it sur $max" } ?: "${plural(max, "lecture")} à la fois" },
-                    "Mise à jour le ${formatMoment(source.importedAt)}"
+                    sync.line
                 )
-                Choice(source.name, { state.refresh(source.id); close() }, facts.joinToString("\n"), icon = Icon.LAYERS, initial = i == 0, lines = facts.size + 1,
-                    mark = noticeOf(source.importedAt, checkups[source.id])?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
+                Choice(source.name, { state.refresh(source.id) }, facts.joinToString("\n"), sync.done, icon = Icon.LAYERS, initial = i == 0, lines = facts.size + 1, busy = sync.busy,
+                    mark = sync.mark ?: noticeOf(source.importedAt, checkups[source.id])?.let { Mark(describe(it, source, checkups[source.id]?.account), it.trouble == Trouble.SOON) })
             }
             items(home.failed.filter { it.missing }) { (name, failure) ->
-                Choice(name, { app.scope.launch { app.foyer.refresh(true) }; close() }, message(failure), icon = Icon.LAYERS, mark = Mark("Pas encore reçue sur cette télé", false))
+                Choice(name, {
+                    if (!fetching) scope.launch {
+                        fetching = true
+                        // Dans la portée de l'app : quitter ce volet n'interrompt pas la réception.
+                        app.scope.launch { app.foyer.refresh(true) }.join()
+                        // Un échec immédiat laisserait croire que rien ne s'est passé.
+                        delay(800)
+                        fetching = false
+                    }
+                }, if (fetching) "Nouvel essai…" else message(failure), icon = Icon.LAYERS, busy = fetching, mark = Mark("Pas encore reçue sur cette télé", false))
             }
             item { T("OK sur une source pour l’actualiser.", Type.small, Modifier.padding(start = 14.dp, top = 10.dp), Muted) }
         }
@@ -369,12 +403,13 @@ private fun OriginsPanel(sources: List<SourceInfo>, sizes: Map<Long, TitleCount>
 }
 
 @Composable
-private fun SourcePanel(source: SourceInfo, home: HomeStatus, close: () -> Unit) {
+private fun SourcePanel(s: LibraryStatus, source: SourceInfo, size: TitleCount, home: HomeStatus, close: () -> Unit) {
     val app = LocalApp.current
     val state = app.state
     var sure by remember { mutableStateOf(false) }
     var account by remember { mutableStateOf<String?>("Vérification de l’abonnement…") }
-    LaunchedEffect(source.id) {
+    val sync = syncOf(source, s)
+    LaunchedEffect(source.id, source.importedAt, sync.mark != null) {
         account = try {
             app.library.checkup(source.id).let { if (it.down) "Le fournisseur ne répond pas." else it.account?.let(::describe) }
         } catch (error: SeanceError) {
@@ -386,7 +421,7 @@ private fun SourcePanel(source: SourceInfo, home: HomeStatus, close: () -> Unit)
         SidePanel(if (sure) "Retirer ${source.name} ?" else source.name, close) {
             if (!sure) {
                 account?.let { T(it, modifier = Modifier.padding(bottom = 14.dp), color = Muted) }
-                Choice("Actualiser maintenant", { state.refresh(source.id); close() }, "Dernière lecture le ${formatMoment(source.importedAt)}", icon = Icon.RESTART, initial = true)
+                Choice("Actualiser maintenant", { state.refresh(source.id) }, "${formatSize(size)}\n${sync.line}", sync.done, Icon.RESTART, true, sync.mark, 3, sync.busy)
                 if (given && !home.admin) T("Fournie par le foyer : seul son administrateur peut la retirer.", Type.small, Modifier.padding(start = 14.dp, top = 8.dp), Muted)
                 else Choice("Retirer cette source", { sure = true }, icon = Icon.CLOSE)
             } else {

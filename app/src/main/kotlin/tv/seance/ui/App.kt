@@ -84,7 +84,10 @@ fun App(app: SeanceApp) = CompositionLocalProvider(LocalApp provides app) {
                 }
             } else Levels(app, release == null)
         }
-        if (over && !watching) UpdateNews(Modifier.align(Alignment.BottomEnd))
+        if (over && !watching) Column(Modifier.align(Alignment.BottomEnd).padding(end = Edge, bottom = EdgeY), Arrangement.spacedBy(10.dp), Alignment.End) {
+            SyncNews()
+            UpdateNews()
+        }
         release?.let { UpdatePopup(it) }
         Notice(state.notice, Modifier.align(Alignment.BottomCenter))
         if (!over) Opening { over = true }
@@ -220,22 +223,6 @@ private fun Shell(app: SeanceApp) {
                     }
                 }
             }
-            LibraryBadge(open)
-        }
-        LibraryPopup(Modifier.align(Alignment.TopEnd))
-    }
-}
-
-/** Pendant l'identification, la salle se remplit en bas du menu : discret, visible partout. */
-@Composable
-private fun LibraryBadge(open: Boolean) {
-    val status by LocalApp.current.library.status.collectAsState()
-    val s = status
-    Row(Modifier.height(36.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (s?.activity != null && !(s.quiet && s.activity == Activity.IMPORT)) {
-            val done = if (s.total == 0) 0f else 1 - s.pending.toFloat() / s.total
-            Hall(28.dp, scene = if (s.activity == Activity.IMPORT) Scenes.arriving else Scenes.filling, input = done)
-            if (open) T(progress(s), Type.small, Modifier.padding(start = 14.dp), Muted, 2)
         }
     }
 }
@@ -246,25 +233,28 @@ fun progress(s: tv.seance.core.LibraryStatus): String = when (s.activity) {
     null -> ""
 }
 
-/** Annonce chaque étape quelques secondes, puis laisse la place au menu. */
+/** Reste tant que des sources sont relues ou que des titres sont à reconnaître, sur toutes les pages mais jamais sur un film. */
 @Composable
-private fun LibraryPopup(modifier: Modifier) {
-    val status by LocalApp.current.library.status.collectAsState()
+private fun SyncNews() {
+    val app = LocalApp.current
+    val status by app.library.status.collectAsState()
     val s = status ?: return
+    // Sans aucune source encore, la page entière le dit déjà.
+    val busy = (s.activity != null || app.state.asked.isNotEmpty()) && s.sources.isNotEmpty()
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(s.activity) {
-        shown = s.activity == Activity.IMPORT && !s.quiet || s.activity == Activity.MATCH && s.pending > 100
-        if (shown) {
-            delay(if (s.activity == Activity.IMPORT) 60_000 else 9000)
-            shown = false
-        }
+    LaunchedEffect(busy) {
+        // Entre deux sources, il reste en place au lieu de clignoter.
+        delay(if (busy) 400 else 1500)
+        shown = busy
     }
-    AnimatedVisibility(shown, modifier.padding(top = EdgeY, end = Edge), fadeIn(), fadeOut()) {
-        Row(Modifier.background(Panel, RoundedCornerShape(14.dp)).padding(14.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Hall(48.dp, scene = if (s.activity == Activity.IMPORT) Scenes.arriving else Scenes.filling, input = if (s.total == 0) 0f else 1 - s.pending.toFloat() / s.total)
+    var text by remember { mutableStateOf("") }
+    if (busy) text = progress(s).ifEmpty { "Lecture de la liste…" }
+    AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
+        Row(Modifier.background(Panel, RoundedCornerShape(12.dp)).padding(14.dp, 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Ring(16.dp, Lamp)
             Column {
-                T(if (s.activity == Activity.IMPORT) "Vos films et séries arrivent" else "Vous pouvez déjà choisir un film", Type.strong)
-                T(progress(s), Type.small, color = Muted)
+                T("Synchronisation en cours", Type.small)
+                T(text, Type.small, color = Muted)
             }
         }
     }
@@ -272,7 +262,7 @@ private fun LibraryPopup(modifier: Modifier) {
 
 /** À l'ouverture : la version, et la recherche qui se fait toute seule. S'efface d'elle-même, il n'y a rien à choisir. */
 @Composable
-private fun UpdateNews(modifier: Modifier) {
+private fun UpdateNews() {
     val updates = LocalApp.current.updates
     val step = updates.step
     var done by remember { mutableStateOf(!updates.enabled) }
@@ -283,7 +273,7 @@ private fun UpdateNews(modifier: Modifier) {
             done = true
         }
     }
-    AnimatedVisibility(!done && updates.due == null, modifier.padding(end = Edge, bottom = EdgeY), fadeIn(), fadeOut()) {
+    AnimatedVisibility(!done && updates.due == null, enter = fadeIn(), exit = fadeOut()) {
         Row(Modifier.background(Panel, RoundedCornerShape(14.dp)).padding(14.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (step is Step.Loading) Hall(40.dp, scene = Scenes.filling, input = step.share)
             else if (busy) Hall(40.dp, scene = Scenes.loading)

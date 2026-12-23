@@ -150,6 +150,28 @@ class DemandTest {
         start()
     }
 
+    @Test fun `lit une source qui refuse les lecteurs vidéo ou ajoute une marque d'encodage`() = runBlocking {
+        for (accepted in listOf("node", "VLC")) {
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+                createContext("/") { exchange ->
+                    val ok = exchange.requestHeaders.getFirst("User-Agent").startsWith(accepted) && exchange.requestHeaders.getFirst("Accept") != null
+                    val query = exchange.requestURI.query.orEmpty()
+                    val bytes = "\uFEFF${if ("get_vod_streams" in query) """[{"stream_id":1,"name":"Dune (2021)"}]""" else if ("action" in query) "[]" else """{"user_info":{"auth":1,"status":"Active"}}"""}".toByteArray()
+                    exchange.sendResponseHeaders(if (ok) 200 else 403, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
+                start()
+            }
+            val client = SourceClient()
+            val input = SourceInput.Xtream("http://127.0.0.1:${server.address.port}", "u", "p")
+            assertEquals(listOf("Dune (2021)"), client.import(input) {}.map { it.name })
+            assertEquals(AccountState.ACTIVE, client.checkup(input, 5000).account?.state)
+            server.stop(0)
+        }
+        val lost = assertFailsWith<SeanceError> { SourceClient().check(SourceInput.Xtream("http://introuvable.invalid", "u", "p")) }
+        assertEquals(Failure.SOURCE_ADDRESS, lost.failure)
+    }
+
     @Test fun `garde le français et l'anglais d'un même nom, d'après les catégories`() = runBlocking {
         fun row(id: Int, category: String) = """{"series_id":$id,"name":"Game of Thrones","category_id":"$category","tmdb":"1399"}"""
         val server = serve { q ->

@@ -2,13 +2,17 @@ package tv.seance
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import tv.seance.core.Details
 import tv.seance.core.Failure
@@ -221,7 +225,46 @@ class AppState(private val app: SeanceApp) {
         library.add(name, input)
         app.foyer.sourceAdded(input)
     }
-    fun refresh(id: Long) = attempt { library.refresh(id) }
+
+    /** Sources à actualiser, demandées à la télécommande : une à la fois, bien des fournisseurs refusent deux connexions. */
+    val asked = mutableStateListOf<Long>()
+    /** Ce que la dernière demande a donné ; null : tout va bien. */
+    val outcomes = mutableStateMapOf<Long, String?>()
+    private val turn = Mutex()
+
+    fun refresh(id: Long) {
+        if (id in asked) return
+        asked += id
+        outcomes -= id
+        app.scope.launch {
+            try {
+                turn.withLock { inTurn(id) }
+                outcomes[id] = null
+            } catch (error: SeanceError) {
+                outcomes[id] = message(error)
+                // Dans les réglages, la ligne de la source le dit déjà.
+                if (section != Section.SETTINGS || layers.isNotEmpty()) say(message(error))
+            } finally {
+                asked -= id
+            }
+            delay(6000)
+            if (id in outcomes && outcomes[id] == null) outcomes -= id
+        }
+    }
+
+    private suspend fun inTurn(id: Long) {
+        while (true) {
+            library.playing.first { !it }
+            try {
+                return library.refresh(id)
+            } catch (error: SeanceError) {
+                // Une autre source est en cours de lecture : on attend la suite.
+                if (error.failure != Failure.BUSY) throw error
+                delay(700)
+            }
+        }
+    }
+
     fun remove(id: Long) = attempt {
         library.inputs().firstOrNull { it.first == id }?.let { app.foyer.sourceRemoved(it.second) }
         library.remove(id)

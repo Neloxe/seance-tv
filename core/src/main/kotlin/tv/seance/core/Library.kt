@@ -56,7 +56,7 @@ class Library(
     private var catalog: Catalog? = null
     private var imported = 0
     private var importing = false
-    private var quiet = false
+    private var reading: Long? = null
     /** Une petite bibliothèque est en cours de lecture : le seul travail annoncé. */
     private var matching = false
     private var size: TitleCount? = null
@@ -82,7 +82,7 @@ class Library(
                 val revision = revision
                 state.value = shelf.read {
                     val count = size ?: size().also { size = it }
-                    LibraryStatus(if (importing) Activity.IMPORT else if (matching) Activity.MATCH else null, imported, error, sources(), counts(), count, revision, quiet)
+                    LibraryStatus(if (importing) Activity.IMPORT else if (matching) Activity.MATCH else null, imported, error, sources(), counts(), count, revision, reading)
                 }
                 delay(STATUS_INTERVAL)
             }
@@ -108,7 +108,7 @@ class Library(
     private suspend fun import(id: Long?, name: String, input: SourceInput, quiet: Boolean = false) {
         if (importing) throw SeanceError(Failure.BUSY)
         importing = true
-        this.quiet = quiet
+        reading = id
         imported = 0
         changes.trySend(Unit)
         try {

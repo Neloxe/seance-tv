@@ -116,7 +116,7 @@ private const val SEARCH_FOR = 15_000L
 private const val NOTE_FOR = 9000L
 
 private fun build(app: SeanceApp, context: android.content.Context): ExoPlayer {
-    val http = app.http.newBuilder().cache(null).readTimeout(20, TimeUnit.SECONDS).build()
+    val http = app.http.newBuilder().cache(null).protocols(listOf(okhttp3.Protocol.HTTP_1_1)).readTimeout(20, TimeUnit.SECONDS).build()
     val source = OkHttpDataSource.Factory(http).setUserAgent(SourceClient.USER_AGENT)
     // Le décodeur de la télé d'abord ; ffmpeg prend le relais pour les sons qu'elle ne connaît pas (AC3, DTS…).
     val renderers = DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
