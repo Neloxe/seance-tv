@@ -38,9 +38,7 @@ class Skin(
     /** Couleur de la sélection : elle doit trancher sur les cadres et les affiches de l'univers. */
     val ring: Color = accent,
     /** `t` va et vient lentement de 0 à 1. */
-    val aura: (DrawScope.(t: Float) -> Unit)? = null,
-    /** Décor en plusieurs couches, de l'arrière à l'avant. */
-    val decor: Decor? = null
+    val aura: (DrawScope.(t: Float) -> Unit)? = null
 )
 
 val LocalSkin = compositionLocalOf { Skin() }
@@ -51,12 +49,11 @@ private fun hex(text: String) = Color(android.graphics.Color.parseColor(text))
 fun skinOf(look: UniverseLook?, franchise: String?): Skin {
     val accent = look?.let { hex(it.accent) } ?: Lamp
     val chosen = HORROR[franchise] ?: LEGENDS[franchise] ?: return Skin(accent)
-    return Skin(accent, chosen.font, chosen.corner, chosen.frame, chosen.ring, chosen.aura, chosen.decor)
+    return Skin(accent, chosen.font, chosen.corner, chosen.frame, chosen.ring, chosen.aura)
 }
 
 @Composable
 fun Aura(skin: Skin, modifier: Modifier) {
-    skin.decor?.let { DecorView(it, modifier) }
     val aura = skin.aura ?: return
     val t by rememberInfiniteTransition("décor").animateFloat(0f, 1f, infiniteRepeatable(tween(5000, easing = LinearEasing), RepeatMode.Reverse), "décor")
     Canvas(modifier) { aura(t) }
