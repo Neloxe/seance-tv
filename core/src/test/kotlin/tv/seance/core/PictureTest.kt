@@ -7,7 +7,7 @@ class PictureTest {
     private fun see(name: String, category: String? = null) = pictureOf(Version("1/1", 1, name, "s", null, category))
 
     @Test fun `reconnaît un film capté en salle sans confondre avec un titre`() {
-        for (name in listOf("Dune (2024) HDCAM", "Dune 2024 FR CAM", "FR | Dune [CAM]", "Dune (2024) (TS)", "Dune HD-TS 1080p", "CAM | Dune (2024)", "Dune CAM", "Dune CAM (2024)", "Dune.2024.TELESYNC", "Dune CAMRip", "DUNE 2024 1080p TS"))
+        for (name in listOf("Dune (2024) HDCAM", "Dune 2024 FR CAM", "FR | Dune [CAM]", "Dune (2024) (TS)", "Dune HD-TS 1080p", "CAM | Dune (2024)", "Dune CAM", "Dune CAM (2024)", "Dune.2024.TELESYNC", "Dune CAMRip", "DUNE 2024 1080p TS", "FR - Dune : Troisième partie - 2026 [HDCAM] [VOSTFR]", "EN - Dune: Part Three - 2026 [HDTS]"))
             assertEquals(Picture.CAM, see(name), name)
         for (name in listOf("Cam (2018)", "FR | Cam (2018)", "CAM (2018)", "FR - CAM (2018)", "CAMERA CAFÉ", "Webcam", "Dune.2024.1080p.ts", "Its a Cam Life (2020)"))
             assertEquals(null, see(name), name)

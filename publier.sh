@@ -15,7 +15,9 @@ dossier=$(sed -n 's/^seance.updates=//p' gradle.properties)
 grep -qE '^seance\.foyer\.url=https://.+' local.properties && grep -qE '^seance\.foyer\.cle=sb_publishable_.+' local.properties || stop "le service du foyer manque dans local.properties : l'app serait publiée sans foyer"
 version=${ancienne%.*}.$((${ancienne#*.} + 1))
 code=$((${version%.*} * 1000 + ${version#*.}))
-depot=$(sed -nE 's|^https://github.com/([^/]+/[^/]+)/releases/latest/download$|\1|p' <<< "$dossier")
+# Une seule « version » GitHub, toujours sous la même étiquette : la dernière du dépôt reste celle du Mac.
+depot=$(sed -nE 's|^https://github.com/([^/]+/[^/]+)/releases/download/[^/]+$|\1|p' <<< "$dossier")
+etiquette=${dossier##*/}
 if [ -z "$essai" ]; then
   [ -n "$depot" ] || stop "seance.updates n'est pas renseigné dans gradle.properties"
   gh auth status > /dev/null 2>&1 || stop "GitHub n'est pas connecté : gh auth login"
@@ -56,5 +58,13 @@ read -r -p "Publier Séance TV $version pour tous sur github.com/$depot ? (oui/n
 # Le numéro part avant la version : le code public marqué v$version doit se construire en $version.
 sed -i '' "s/^seance.version=.*/seance.version=$version/" gradle.properties
 git commit -qm "Version $version" gradle.properties && git push -q
-gh release create "v$version" "$sortie/$fichier" "$sortie/seance-tv.apk" "$sortie/tv.json" --repo "$depot" --title "Séance TV $version" --notes "$notes" --latest
+git tag "v$version" && git push -q origin "v$version"
+gh release view "$etiquette" --repo "$depot" > /dev/null 2>&1 || gh release create "$etiquette" --repo "$depot" --title "Séance pour Android TV" --notes "" --latest=false
+# L'annonce part en dernier : les télés n'apprennent la version qu'une fois son fichier en place.
+gh release upload "$etiquette" "$sortie/$fichier" "$sortie/seance-tv.apk" --clobber --repo "$depot"
+gh release upload "$etiquette" "$sortie/tv.json" --clobber --repo "$depot"
+gh release edit "$etiquette" --repo "$depot" --title "Séance TV $version" --notes "$notes" --latest=false
+# La version précédente reste, pour une télé en plein téléchargement ; les plus vieilles s'en vont.
+gh release view "$etiquette" --repo "$depot" --json assets -q '.assets[].name' | grep -E '^seance-tv-[0-9.]+\.apk$' | sort -V | sed '$d' | sed '$d' |
+  while read -r vieux; do gh release delete-asset "$etiquette" "$vieux" --yes --repo "$depot"; done
 echo "✓ Séance TV $version est publiée"
