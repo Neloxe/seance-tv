@@ -268,7 +268,7 @@ class Library(
     private val heard = ConcurrentHashMap<String, Pair<List<String?>, Long>>()
     private fun recall(version: String): List<String?>? = heard[version]?.takeIf { System.currentTimeMillis() - it.second < HEARD_FOR }?.first
 
-    private class Chosen(/** Choisie à la main. */ val picked: String?, val candidates: List<Choice>)
+    private class Chosen(/** Choisie à la main. */ val picked: String?, val candidates: List<Choice>, /** Langue annoncée par chacune. */ val announced: Map<String, String?>)
 
     /** Versions à essayer, dans l'ordre. Une version choisie à la main garde sa langue ; sinon, la langue préférée décide. */
     private suspend fun choose(type: MediaType, id: Int, wanted: String?, wish: Wish): Chosen {
@@ -276,7 +276,7 @@ class Library(
         val last = shelf.read { lastVersion(type, id) }
         val picked = wanted?.takeIf { key -> versions.any { it.key == key } } ?: last?.takeIf { it.second }?.first
         val candidates = if (picked != null) candidatesFor(versions, picked) else rankVersions(versions, wish, last?.first, uhd, ::recall)
-        return Chosen(picked, candidates.ifEmpty { throw SeanceError(Failure.STREAM_MISSING) })
+        return Chosen(picked, candidates.ifEmpty { throw SeanceError(Failure.STREAM_MISSING) }, versions.associate { it.key to it.language })
     }
 
     /** Langues trouvées en ouvrant un fichier. Vrai s'il vaut la peine de relancer, pour en trouver un meilleur. */
@@ -390,10 +390,11 @@ class Library(
         val spares = candidates.size - 1
         val own = version == chosen
         val settled = recall(version)?.let { lack(it, wish) > 0 } == true
-        if (type == MediaType.MOVIE) return PlayInfo(target, version, url, start, title?.title ?: "", "", null, title?.backdrop, spares, own, wish.takeIf { chosen == null }, settled)
+        val implied = impliedBy(choice.announced[version], wish.original)
+        if (type == MediaType.MOVIE) return PlayInfo(target, version, url, start, title?.title ?: "", "", null, title?.backdrop, spares, own, wish.takeIf { chosen == null }, settled, implied)
         val list = episodes(id, version, audio).episodes
         val at = list.indexOfFirst { it.season == season && it.episode == episode }
-        return PlayInfo(target, version, url, start, title?.title ?: "", list.getOrNull(at)?.let { "${it.code} : ${it.title}" }.orEmpty(), if (at < 0) null else list.getOrNull(at + 1), title?.backdrop, spares, own, wish.takeIf { chosen == null }, settled)
+        return PlayInfo(target, version, url, start, title?.title ?: "", list.getOrNull(at)?.let { "${it.code} : ${it.title}" }.orEmpty(), if (at < 0) null else list.getOrNull(at + 1), title?.backdrop, spares, own, wish.takeIf { chosen == null }, settled, implied)
     }
 
     /** Cherche les nouveaux épisodes des séries suivies. */

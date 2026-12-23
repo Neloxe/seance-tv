@@ -43,14 +43,28 @@ data class Wish(val choice: AudioChoice, val target: String?, /** Langue d'origi
 
 fun wishFor(choice: AudioChoice, original: String?): Wish = codeOf(original).let { Wish(choice, if (choice == AudioChoice.ORIGINAL) it else choice.id, it) }
 
-/** 0 si la langue voulue y est, ou si le fichier ne permet pas de le nier. Sinon, de 1 à 3, du moins gênant au pire. */
+/** Langue d'une piste sans étiquette, d'après ce que la source annonce ; null si elle ne tranche pas. */
+fun impliedBy(announced: String?, original: String?): String? = when (announced) {
+    "vost", "vo" -> codeOf(original)
+    "multi" -> null
+    else -> codeOf(announced)
+}
+
+/** Donne cette langue aux pistes sans étiquette, sauf si une autre piste la porte déjà. */
+fun presume(languages: List<String?>, implied: String?): List<String?> {
+    val codes = languages.map(::codeOf)
+    return if (implied == null || implied in codes) codes else codes.map { it ?: implied }
+}
+
+/** 0 si la langue voulue y est ; 1 si une piste n'a pas de langue connue ; puis de 2 à 4, du moins gênant au pire. */
 fun lack(languages: List<String?>, wish: Wish): Int {
     val codes = languages.map(::codeOf)
     return when {
-        wish.target == null || codes.isEmpty() || wish.target in codes || null in codes -> 0
-        wish.original != null && wish.original in codes -> 1
-        "en" in codes -> 2
-        else -> 3
+        wish.target == null || codes.isEmpty() || wish.target in codes -> 0
+        null in codes -> 1
+        wish.original != null && wish.original in codes -> 2
+        "en" in codes -> 3
+        else -> 4
     }
 }
 
@@ -98,6 +112,6 @@ fun rankVersions(versions: List<Version>, wish: Wish, last: String? = null, uhd:
 
 /** « L’allemand n’est pas disponible pour le moment. Lecture en anglais. » */
 fun missingText(choice: AudioChoice, heard: String?): String {
-    val name = codeOf(heard)?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.FRENCH) }
-    return "${choice.noun} n’est pas disponible pour le moment.\nLecture ${if (name != null) "en $name" else "dans une autre langue"}."
+    val code = codeOf(heard) ?: return "La langue de cette vidéo n’est pas indiquée."
+    return "${choice.noun} n’est pas disponible pour le moment.\nLecture en ${Locale.forLanguageTag(code).getDisplayLanguage(Locale.FRENCH)}."
 }

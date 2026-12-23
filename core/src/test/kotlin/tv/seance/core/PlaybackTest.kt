@@ -65,7 +65,7 @@ class PlaybackTest {
             val rivals = health.order(rankVersions(versions, wish) { heard[it] })
             val key = rivals.first().version
             opened += key.take(1)
-            val file = files[key.take(1)]
+            val file = files[key.take(1)]?.let { presume(it, impliedBy(versions.first { v -> v.key == key }.language, wish.original)) }
             if (file == null) { health.failed(key, Failure.SOURCE_UNREACHABLE); continue }
             val settled = heard[key] != null
             heard[key] = file
@@ -78,7 +78,12 @@ class PlaybackTest {
         assertEquals("3" to "1 2 3", search(listOf("fr", "multi", "it"), mapOf("2" to listOf("spa", "eng", "ger"), "3" to listOf("ita", "fre"))))
         // Aucune ne l'a : retour à la moins gênante, et rien de plus.
         assertEquals("2" to "1 2 3 2", search(listOf("multi", null, "it"), mapOf("1" to listOf("spa"), "2" to listOf("eng"), "3" to listOf("ita"))))
-        assertEquals("1" to "1", search(listOf(null, null), mapOf("1" to listOf(null), "2" to listOf("fre"))))
+        // Sans étiquette : la source le dit parfois ; sinon, une autre qui confirme passe devant.
+        assertEquals("1" to "1", search(listOf("fr", "fr"), mapOf("1" to listOf(null), "2" to listOf("fre"))))
+        assertEquals("2" to "1 2", search(listOf("it", "de"), mapOf("1" to listOf("und"), "2" to listOf("fre"))))
+        assertEquals("2" to "1 2", search(listOf(null, null), mapOf("1" to listOf(null), "2" to listOf("fre"))))
+        assertEquals("1" to "1 2 1", search(listOf("multi", null), mapOf("1" to listOf(null, null), "2" to listOf("eng"))))
+        assertEquals("La langue de cette vidéo n’est pas indiquée.", missingText(AudioChoice.FR, null))
         assertEquals("2" to "2", search(listOf("fr", "de"), mapOf("1" to listOf("fre"), "2" to listOf("ger")), AudioChoice.DE))
         assertFalse(worthLeaving(listOf("spa"), wishFor(AudioChoice.FR, "en"), listOf(null, listOf("ita")), stop = true))
         assertEquals("L’allemand n’est pas disponible pour le moment.\nLecture en anglais.", missingText(AudioChoice.DE, "eng"))

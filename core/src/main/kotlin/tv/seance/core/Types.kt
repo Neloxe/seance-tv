@@ -240,5 +240,7 @@ data class PlayInfo(
     /** Son voulu ; null pour une version choisie à la main, qu'on lit telle quelle. */
     val wish: Wish? = null,
     /** On sait déjà que la langue voulue n'y est pas, et rien de mieux ne répond. */
-    val settled: Boolean = false
+    val settled: Boolean = false,
+    /** Langue des pistes sans étiquette, d'après la source. */
+    val implied: String? = null
 )

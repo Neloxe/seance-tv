@@ -91,6 +91,7 @@ import tv.seance.core.Wish
 import tv.seance.core.lack
 import tv.seance.core.missingText
 import tv.seance.core.nameTracks
+import tv.seance.core.presume
 import tv.seance.core.trackLanguage
 import tv.seance.core.wishFor
 import tv.seance.message
@@ -135,9 +136,12 @@ private fun ExoPlayer.prefer(wish: Wish, heard: Boolean) {
     }
 }
 
-/** Langue de chaque piste que la télé sait lire ; null quand le fichier ne la dit pas. */
-private fun languages(tracks: Tracks): List<String?> = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
-    (0 until group.length).filter { group.isTrackSupported(it, true) }.map { i -> group.getTrackFormat(i).let { trackLanguage(it.language, it.label) } }
+/** Pistes audio que la télé sait lire, avec leur langue ; null quand ni le fichier ni la source ne la disent. */
+private class Sound(val group: Tracks.Group, val index: Int, val language: String?)
+private fun sounds(tracks: Tracks, implied: String?): List<Sound> {
+    val list = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group -> (0 until group.length).filter { group.isTrackSupported(it, true) }.map { group to it } }
+    val languages = presume(list.map { (group, i) -> group.getTrackFormat(i).let { trackLanguage(it.language, it.label) } }, implied)
+    return list.zip(languages) { (group, i), language -> Sound(group, i, language) }
 }
 private fun chosen(tracks: Tracks, type: Int): Format? = tracks.groups.filter { it.type == type }.firstNotNullOfOrNull { group -> (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat) }
 
@@ -249,7 +253,8 @@ fun PlayerScreen(layer: Layer.Play) {
                 tracks = all
                 val current = info?.takeIf { !searched && all.groups.isNotEmpty() } ?: return
                 searched = true
-                val found = languages(all)
+                val sounds = sounds(all, current.implied)
+                val found = sounds.map { it.language }
                 val now = System.currentTimeMillis()
                 if (misses == 0) since = now
                 val stop = misses >= MISSES - 1 || now - since > SEARCH_FOR
@@ -259,11 +264,20 @@ fun PlayerScreen(layer: Layer.Play) {
                     attempt++
                     return
                 }
-                val wish = (current.wish ?: wishFor(app.settings.audio, null)).takeIf { !own && lack(found, it) > 0 } ?: return
+                if (own) return
+                val wish = current.wish ?: wishFor(app.settings.audio, null)
+                val missing = lack(found, wish)
+                val selected = sounds.firstOrNull { it.group.isTrackSelected(it.index) }
+                // Une piste sans étiquette échappe au choix du lecteur : on la désigne.
+                val better = if (wish.target == null) null else if (missing == 0) sounds.firstOrNull { it.language == wish.target } else sounds.firstOrNull { it.language == null }
+                if (better != null && better.language != selected?.language)
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(better.group.mediaTrackGroup, better.index)).build()
+                if (missing == 0) return
+                val heard = (better ?: selected)?.language
                 // Le son n'est pas celui qu'on voulait : les sous-titres aident, puis l'avertissement les annonce.
-                player.prefer(wish, false)
+                if (heard != null) player.prefer(wish, false)
                 // Une version choisie à la main n'est pas une surprise.
-                if (current.wish != null) note = missingText(wish.choice, chosen(all, C.TRACK_TYPE_AUDIO)?.language)
+                if (current.wish != null) note = missingText(wish.choice, heard)
             }
             override fun onCues(group: CueGroup) { cues = group }
             override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
@@ -456,7 +470,7 @@ fun PlayerScreen(layer: Layer.Play) {
         }
         AnimatedVisibility(note != null && rendered && error == null && !ended && !panel, Modifier.align(Alignment.TopCenter).padding(top = EdgeY + 8.dp), fadeIn(), fadeOut()) {
             val text = remember { note }
-            val subtitled = chosen(tracks, C.TRACK_TYPE_TEXT) != null
+            val subtitled = '\n' in text.orEmpty() && chosen(tracks, C.TRACK_TYPE_TEXT) != null
             T((text ?: "").let { if (subtitled) it.removeSuffix(".") + ", avec des sous-titres." else it }, Type.body, Modifier.widthIn(max = 560.dp).background(Night.copy(alpha = 0.92f), RoundedCornerShape(10.dp)).padding(18.dp, 12.dp), align = TextAlign.Center)
         }
         if (panel) {
