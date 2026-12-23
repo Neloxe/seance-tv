@@ -11,7 +11,7 @@ import coil3.transform.Transformation
 import tv.seance.core.UniverseLogo
 
 /** En dessous, un logo se perd sur le fond nuit de l'app. */
-private const val DARK = 0.22
+private const val DARK = 0.225
 
 /** Prépare un logo : garde la partie utile, retire ses marges vides, et le passe en blanc s'il est trop sombre. */
 class LogoShape(private val logo: UniverseLogo?) : Transformation() {
