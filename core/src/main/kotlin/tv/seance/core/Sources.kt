@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeToSequence
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -22,6 +23,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.time.LocalDate
@@ -174,10 +177,15 @@ fun readAccount(info: JsonObject, now: Long = System.currentTimeMillis()): Accou
     )
 }
 
+/** Bien des fournisseurs ne tiennent que leur adresse IPv4 : l'IPv6, quand elle existe, mène parfois à un autre serveur. */
+object Ipv4First : Dns {
+    override fun lookup(hostname: String): List<InetAddress> = Dns.SYSTEM.lookup(hostname).sortedBy { it is Inet6Address }
+}
+
 /** Accès à la source de l'utilisateur. Les erreurs ne citent jamais l'adresse : elle contient souvent les identifiants. */
 class SourceClient(base: OkHttpClient = OkHttpClient()) {
     // HTTP/1.1 comme le Mac : bien des serveurs coupent les longues listes en HTTP/2.
-    private val http = base.newBuilder().cache(null).protocols(listOf(Protocol.HTTP_1_1)).readTimeout(120, TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS).build()
+    private val http = base.newBuilder().cache(null).protocols(listOf(Protocol.HTTP_1_1)).dns(Ipv4First).readTimeout(120, TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS).build()
 
     /** Nom sous lequel chaque serveur nous répond, une fois trouvé. */
     private val names = ConcurrentHashMap<String, String>()
@@ -238,8 +246,9 @@ class SourceClient(base: OkHttpClient = OkHttpClient()) {
         read(httpUrl(input.url), MAX_LIST) { stream -> stream.bufferedReader().useLines(action) }
 
     private fun root(input: SourceInput.Xtream): String {
-        val url = httpUrl(input.server)
-        return url.toString().substringBefore('?').removeSuffix("player_api.php").removeSuffix("get.php").trimEnd('/')
+        // Ni question, ni ancre : une adresse copiée avec « #… » perdrait le chemin ajouté derrière.
+        val url = httpUrl(input.server).newBuilder().query(null).fragment(null).build()
+        return url.toString().removeSuffix("player_api.php").removeSuffix("get.php").trimEnd('/')
     }
 
     private fun api(input: SourceInput.Xtream, vararg params: Pair<String, String>): HttpUrl =

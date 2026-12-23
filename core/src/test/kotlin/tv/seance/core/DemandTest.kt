@@ -189,6 +189,10 @@ class DemandTest {
             assertEquals(expected, (outcome.exceptionOrNull() as? SeanceError)?.detail)
             if (expected == null) assertEquals(1, outcome.getOrThrow().size)
         }
+        // Adresses copiées de travers : la même destination que sur le Mac.
+        for (typed in listOf("http://h.tv:80", "h.tv/", "http://h.tv/player_api.php?username=a&password=b", "http://h.tv/get.php?x=1", "http://h.tv/#/login"))
+            assertEquals("http://h.tv/movie/u/p/7.mkv", SourceClient().file(SourceInput.Xtream(typed, "u", "p"), "movie", "7", "mkv"))
+        assertEquals("http://h.tv:8080/c/movie/u/p/7.mkv", SourceClient().file(SourceInput.Xtream("http://h.tv:8080/c/", "u", "p"), "movie", "7", "mkv"))
         val lost = assertFailsWith<SeanceError> { SourceClient().check(SourceInput.Xtream("http://introuvable.invalid", "u", "p")) }
         assertEquals(Failure.SOURCE_ADDRESS, lost.failure)
     }

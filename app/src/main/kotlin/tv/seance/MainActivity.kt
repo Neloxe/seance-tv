@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.library.resume()
-        app.updates.check()
+        app.updates.watch()
         app.visible = true
         app.scope.launch { app.foyer.refresh() }
     }
@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         app.visible = false
+        app.updates.pause()
         app.foyer.pause()
     }
 }

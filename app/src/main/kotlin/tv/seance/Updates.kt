@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -42,7 +44,7 @@ class Updates(private val app: SeanceApp) {
     }
 
     val enabled = BuildConfig.UPDATES.isNotEmpty()
-    var step by mutableStateOf<Step>(Step.UpToDate)
+    var step by mutableStateOf<Step>(Step.Checking)
         private set
     /** Pourquoi l'installation n'a pas abouti. */
     var trouble by mutableStateOf<String?>(null)
@@ -51,7 +53,9 @@ class Updates(private val app: SeanceApp) {
     private var skipped by mutableStateOf(0)
     private var started = 0
     private var job: Job? = null
-    private var checkedAt = 0L
+    /** Depuis l'allumage : l'heure affichée d'une télé peut changer d'un coup. */
+    private var checkedAt = -SOON
+    private var watch: Job? = null
     private val http by lazy { app.http.newBuilder().cache(null).build() }
     /** Tentative en cours ; ce qui arrive des précédentes ne compte plus. */
     var session = -1
@@ -75,22 +79,34 @@ class Updates(private val app: SeanceApp) {
 
     /** L'installation est partie d'elle-même puis s'est arrêtée : la suite demande un geste. */
     val stopped: Boolean get() = step is Step.Ready && started == due?.code
-    /** Première recherche depuis l'ouverture : la seule qu'on montre sans qu'elle soit demandée. */
-    private var first = true
-
     fun skip() { skipped = due?.code ?: return }
 
+    /** À chaque ouverture : la télé garde souvent l'app en mémoire, et une réponse d'hier ne dit rien d'aujourd'hui. Puis de temps en temps, sans rien montrer. */
+    fun watch() {
+        if (!enabled) return
+        watch?.cancel()
+        watch = app.scope.launch {
+            // Un simple aller-retour ne vaut pas une nouvelle recherche.
+            if (SystemClock.elapsedRealtime() - checkedAt >= SOON) check(asked = true)
+            while (true) {
+                job?.join()
+                delay(if (step is Step.Unreachable) SOON else EVERY)
+                check()
+            }
+        }
+    }
+    fun pause() { watch?.cancel() }
+
+    /** `asked` : on montre la recherche et son résultat. */
     fun check(asked: Boolean = false) {
         if (!enabled || job?.isActive == true || step is Step.Installing) return
-        if (!asked && System.currentTimeMillis() - checkedAt < EVERY) return
         job = app.scope.launch {
             val before = step
-            val told = asked || first
-            first = false
-            if (told) step = Step.Checking
+            // Déjà prête à installer : elle le reste pendant qu'on regarde s'il y a mieux.
+            if (asked && before !is Step.Ready) step = Step.Checking
             try {
                 val release = withContext(Dispatchers.IO) { open("tv.json").use { read(it.body!!.string()) } }
-                checkedAt = System.currentTimeMillis()
+                checkedAt = SystemClock.elapsedRealtime()
                 if (release.code <= BuildConfig.VERSION_CODE) {
                     file.delete()
                     step = Step.UpToDate
@@ -106,7 +122,7 @@ class Updates(private val app: SeanceApp) {
                 throw failure
             } catch (failure: Exception) {
                 Log.w("seance", "mise à jour", failure)
-                step = if (told) Step.Unreachable else if (before is Step.Ready) before else Step.UpToDate
+                step = if (before is Step.Ready) before else Step.Unreachable
             }
         }
     }
@@ -209,7 +225,10 @@ class Updates(private val app: SeanceApp) {
         trouble = text
     }
 
-    private companion object { const val EVERY = 6 * 3600_000L }
+    private companion object { 
+        const val EVERY = 3600_000L
+        const val SOON = 60_000L
+    }
 }
 
 /** Sans image, fermée aux autres apps : Android y dépose l'avancée de l'installation. */
